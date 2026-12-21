@@ -1,0 +1,311 @@
+<?php
+require_once __DIR__ . '/../../includes/config.php';
+
+// Release the session lock right away so parallel requests don't queue up.
+if (session_status() === PHP_SESSION_NONE) session_start();
+session_write_close();
+
+// Compress the JSON (200 rows compress very well)
+if (!ini_get('zlib.output_compression')) ob_start('ob_gzhandler');
+header('Content-Type: application/json; charset=utf-8');
+
+/* Voter DB credentials come from includes/config.php:
+   VOTER_DB_DSN, VOTER_DB_USER, VOTER_DB_PASS */
+
+$normalize = fn(string $s): string =>
+    preg_replace('/\s+/', ' ', strtoupper(trim($s)));
+
+/** Extension words. (V is NOT included: it is a common middle initial.) */
+$isSuffix = fn(string $w): bool =>
+    (bool) preg_match('/^(JR\.?|SR\.?|II|III|IV)$/i', $w);
+
+/** Extension without dots/spaces, upper-case (JR., Jr → JR). */
+$normExt = fn(string $s): string =>
+    preg_replace('/[^A-Z0-9]/', '', strtoupper($s));
+
+$makeBlob = fn(string $fn, string $mn): string =>
+    preg_replace('/\s+/', '', $normalize($fn) . $normalize($mn));
+
+/** Name parts of a person for matching: [blob, ext, first, middle]. */
+$personParts = function (array $p) use ($normalize, $normExt, $isSuffix, $makeBlob): array {
+    $ext   = $normExt($p['name_ext'] ?? '');
+    $strip = function (string $s) use ($normalize, $normExt, $isSuffix, &$ext): string {
+        $t = array_values(array_filter(explode(' ', $normalize($s))));
+        if ($t && $isSuffix(end($t))) {
+            $x = $normExt(array_pop($t));
+            if ($ext === '') $ext = $x;
+        }
+        return implode(' ', $t);
+    };
+    $mn = $strip($p['middle_name'] ?? '');
+    $fn = $strip($p['first_name']  ?? '');
+    return [$makeBlob($fn, $mn), $ext, $fn, $mn];
+};
+
+/** Escape LIKE wildcards in user input */
+$likeEsc = fn(string $s): string => addcslashes($s, '%_\\');
+
+$t0 = microtime(true);
+
+try {
+    $db = getDB();
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+    $raw  = trim($_GET['q']            ?? '');
+    $mun  = trim($_GET['municipality'] ?? '');
+    $brgy = trim($_GET['barangay']     ?? '');
+
+    // A single character is too broad unless a location is chosen
+    if ($raw !== '' && mb_strlen($raw) < 2 && $mun === '' && $brgy === '') {
+        echo json_encode([]);
+        exit;
+    }
+
+    $conditions = [];
+    $params     = [];
+
+    if ($raw !== '') {
+        $esc = $likeEsc($raw);
+        // Prefix match on each name column + word-start match ("cruz" finds "DELA CRUZ").
+        $nameConds = [
+            'p.last_name   LIKE :kw_a',
+            'p.first_name  LIKE :kw_b',
+            'p.middle_name LIKE :kw_c',
+            'p.last_name   LIKE :kw_d',
+            'p.first_name  LIKE :kw_e',
+        ];
+        $params[':kw_a'] = $esc . '%';
+        $params[':kw_b'] = $esc . '%';
+        $params[':kw_c'] = $esc . '%';
+        $params[':kw_d'] = '% ' . $esc . '%';
+        $params[':kw_e'] = '% ' . $esc . '%';
+
+        // Household id: exact match, only when the input is numeric
+        if (ctype_digit($raw)) {
+            $nameConds[]     = 'p.household_id = :hid';
+            $params[':hid']  = (int) $raw;
+        }
+        $conditions[] = '(' . implode(' OR ', $nameConds) . ')';
+    }
+
+    // No COALESCE() around columns, so indexes can be used.
+    if ($mun !== '') {
+        $conditions[] = "(h.city_municipality = :mun OR (h.city_municipality IS NULL AND p.city_municipality = :mun2))";
+        $params[':mun']  = $mun;
+        $params[':mun2'] = $mun;
+    }
+    if ($brgy !== '') {
+        $conditions[] = "(h.barangay = :brgy OR (h.barangay IS NULL AND p.barangay = :brgy2))";
+        $params[':brgy']  = $brgy;
+        $params[':brgy2'] = $brgy;
+    }
+
+    $where = $conditions ? implode(' AND ', $conditions) : '1=1';
+
+    $stmt = $db->prepare("
+        SELECT
+            p.id, p.last_name, p.first_name, p.middle_name, p.name_ext,
+            p.sex, p.age, p.birthday, p.occupation, p.relationship, p.household_id,
+            p.profile_image, p.remarks,
+            p.id_type, p.res_id, p.id_number,
+            COALESCE(h.barangay,          p.barangay)          AS barangay,
+            COALESCE(h.city_municipality, p.city_municipality) AS city_municipality,
+            COALESCE(h.province,          p.province)          AS province
+        FROM persons p
+        LEFT JOIN households h ON h.id = p.household_id
+        WHERE " . $where . "
+        ORDER BY p.last_name ASC, p.first_name ASC
+        LIMIT 200
+    ");
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $tMain = microtime(true);
+
+    // Capped at 200: tell the page how many rows match in total
+    if (count($rows) >= 200) {
+        $cs = $db->prepare("SELECT COUNT(*) FROM persons p LEFT JOIN households h ON h.id = p.household_id WHERE $where");
+        $cs->execute($params);
+        header('X-Total-Count: ' . (int) $cs->fetchColumn());
+    }
+
+    if (empty($rows)) {
+        echo json_encode([]);
+        exit;
+    }
+
+    /* ── Family head: ONE query for all households (instead of one per row) ── */
+    $heads  = [];
+    $hhIds  = [];
+    foreach ($rows as $r) {
+        if (!empty($r['household_id'])) $hhIds[(int) $r['household_id']] = true;
+    }
+    $hhIds = array_keys($hhIds);
+    if ($hhIds) {
+        $ph = implode(',', array_fill(0, count($hhIds), '?'));
+        $hs = $db->prepare("
+            SELECT household_id,
+                   CONCAT_WS(' ', last_name, first_name, middle_name, name_ext) AS head_name
+            FROM persons
+            WHERE household_id IN ($ph) AND relationship = 'Household Head'
+        ");
+        $hs->execute($hhIds);
+        foreach ($hs->fetchAll(PDO::FETCH_ASSOC) as $h) {
+            if (!isset($heads[$h['household_id']])) $heads[$h['household_id']] = $h['head_name'];
+        }
+    }
+    foreach ($rows as &$r) {
+        $r['family_head'] = $heads[$r['household_id']] ?? null;
+    }
+    unset($r);
+
+    /* ── Voter lookup ── */
+    $voterMap = [];
+
+    if (defined('VOTER_DB_DSN')) {
+        $lastNames = [];
+        foreach ($rows as $r) {
+            $ln = $normalize($r['last_name'] ?? '');
+            if ($ln !== '') $lastNames[$ln] = true;
+        }
+        $lastNames = array_keys($lastNames);
+
+        if (!empty($lastNames)) {
+            try {
+                $voterDb = new PDO(
+                    VOTER_DB_DSN,
+                    VOTER_DB_USER,
+                    VOTER_DB_PASS,
+                    [
+                        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        PDO::ATTR_PERSISTENT         => true,   // reuse connection between requests
+                    ]
+                );
+
+                $voters = [];
+                try {
+                    // FAST: indexed generated column (see indexes.sql)
+                    $ph = implode(',', array_fill(0, count($lastNames), '?'));
+                    $vstmt = $voterDb->prepare("
+                        SELECT fullname, barangay, municipality, id_picture, voting_status
+                        FROM   citizens_master_list
+                        WHERE  last_name_key IN ($ph)
+                    ");
+                    $vstmt->execute($lastNames);
+                    $voters = $vstmt->fetchAll();
+                } catch (PDOException $e) {
+                    // FALLBACK: column not created yet → old LIKE chain (slow)
+                    error_log('Voter fast path unavailable: ' . $e->getMessage());
+                    $orConds = [];
+                    $vparams = [];
+                    foreach ($lastNames as $i => $ln) {
+                        $orConds[] = "fullname LIKE :ln{$i}";
+                        $vparams[":ln{$i}"] = $ln . ',%';
+                    }
+                    $vstmt = $voterDb->prepare("
+                        SELECT fullname, barangay, municipality, id_picture, voting_status
+                        FROM   citizens_master_list
+                        WHERE  (" . implode(' OR ', $orConds) . ")
+                    ");
+                    $vstmt->execute($vparams);
+                    $voters = $vstmt->fetchAll();
+                }
+
+                foreach ($voters as $v) {
+                    $rawV = $normalize($v['fullname'] ?? '');
+                    if ($rawV === '') continue;
+
+                    if (strpos($rawV, ',') !== false) {
+                        [$last, $rest] = array_map('trim', explode(',', $rawV, 2));
+                    } else {
+                        $tokens = array_values(array_filter(explode(' ', $rawV)));
+                        $last   = array_pop($tokens) ?? '';
+                        $rest   = implode(' ', $tokens);
+                    }
+
+                    $rest   = str_replace(',', ' ', $rest);
+                    $tokens = array_values(array_filter(explode(' ', $rest)));
+                    $ext    = '';
+                    while (count($tokens) > 1 && $isSuffix(end($tokens))) {
+                        $x = $normExt(array_pop($tokens));
+                        if ($ext === '') $ext = $x;
+                    }
+
+                    $fnA   = $tokens[0] ?? '';
+                    $mnA   = implode(' ', array_slice($tokens, 1));
+                    $blobA = $makeBlob($fnA, $mnA);
+
+                    $blobB = null;
+                    if (count($tokens) >= 2) {
+                        $fnB   = $tokens[0] . ' ' . $tokens[1];
+                        $mnB   = implode(' ', array_slice($tokens, 2));
+                        $blobB = $makeBlob($fnB, $mnB);
+                    }
+
+                    $lastKey = $normalize($last);
+
+                    $entry = [
+                        'status'  => $v['voting_status'] ?? '',
+                        'picture' => $v['id_picture'] ?? '',
+                        'brgy'    => $normalize($v['barangay'] ?? ''),
+                        'mun'     => $normalize($v['municipality'] ?? ''),
+                    ];
+
+                    $voterMap[$lastKey . '|' . $blobA . '|' . $ext][] = $entry;
+                    if ($blobB !== null && $blobB !== $blobA) {
+                        $voterMap[$lastKey . '|' . $blobB . '|' . $ext][] = $entry;
+                    }
+                }
+            } catch (Exception $e) {
+                error_log('Voter DB error: ' . $e->getMessage());
+                $voterMap = [];
+            }
+        }
+    }
+
+    $tVoter = microtime(true);
+
+    /* ── Attach voter status to each person ── */
+    foreach ($rows as &$row) {
+        $lastKey = $normalize($row['last_name']  ?? '');
+        [$blob, $ext] = $personParts($row);
+        $brgyKey = $normalize($row['barangay']          ?? '');
+        $munKey  = $normalize($row['city_municipality'] ?? '');
+
+        $candidates = $voterMap[$lastKey . '|' . $blob . '|' . $ext] ?? [];
+        $voterInfo  = null;
+
+        if (count($candidates) === 1) {
+            $voterInfo = $candidates[0];
+        } elseif (count($candidates) > 1) {
+            $sameAddr = array_values(array_filter($candidates, fn($c) =>
+                $c['brgy'] === $brgyKey && $c['mun'] === $munKey
+            ));
+
+            if (count($sameAddr) === 1) {
+                $voterInfo = $sameAddr[0];
+            } elseif (count($sameAddr) > 1
+                      && count(array_unique(array_column($sameAddr, 'status'))) === 1) {
+                $voterInfo = $sameAddr[0];
+            }
+        }
+
+        $status = $voterInfo['status'] ?? null;
+        $row['voter_status']  = in_array($status, ['Y', 'N', 'U'], true) ? $status : null;
+        $row['is_voter']      = $row['voter_status'] === 'Y';
+        $row['voter_picture'] = $voterInfo['picture'] ?? '';
+    }
+    unset($row);
+
+    // Timing shows in DevTools → Network → request → Timing/Server-Timing
+    $tEnd = microtime(true);
+    header(sprintf('Server-Timing: main;dur=%.0f, voter;dur=%.0f, php;dur=%.0f',
+        ($tMain - $t0) * 1000, ($tVoter - $tMain) * 1000, ($tEnd - $tVoter) * 1000));
+
+    echo json_encode($rows);
+
+} catch (Exception $e) {
+    http_response_code(500);
+    error_log('search_api error: ' . $e->getMessage());
+    echo json_encode(['error' => 'Search failed.']);
+}

@@ -1,0 +1,695 @@
+<?php
+require_once __DIR__ . '/../../includes/config.php';
+
+$personId      = isset($_GET['id'])           ? (int) $_GET['id']           : null;
+$householdId   = isset($_GET['household_id']) ? (int) $_GET['household_id'] : null;
+
+if (!$personId && !$householdId) {
+    echo "<div class='p-3'>Invalid request.</div>";
+    exit;
+}
+
+try {
+    $db = getDB();
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    try { $db->query('SELECT 1'); } catch (PDOException $e) { $db = getDB(); }
+} catch (PDOException $e) {
+    echo "<div class='p-3 text-danger'>Database connection error: " . htmlspecialchars($e->getMessage()) . "</div>";
+    exit;
+}
+
+if (!$personId && $householdId) {
+    try {
+        $r = $db->prepare("
+            SELECT id FROM persons
+            WHERE household_id = ?
+            ORDER BY (relationship = 'Family Head') DESC, age DESC
+            LIMIT 1
+        ");
+        $r->execute([$householdId]);
+        $personId = $r->fetchColumn();
+    } catch (PDOException $e) {
+        echo "<div class='p-3 text-danger'>Lookup error: " . htmlspecialchars($e->getMessage()) . "</div>";
+        exit;
+    }
+    if (!$personId) {
+        echo "<div class='p-3'>No members found for this household.</div>";
+        exit;
+    }
+}
+
+try {
+    $stmt = $db->prepare("
+        SELECT
+            p.*,
+            p.name_ext,
+            COALESCE(NULLIF(TRIM(h.barangay),         ''), NULLIF(TRIM(p.barangay),         '')) AS resolved_barangay,
+            COALESCE(NULLIF(TRIM(h.city_municipality),''), NULLIF(TRIM(p.city_municipality),'')) AS resolved_city_mun,
+            COALESCE(NULLIF(TRIM(h.province),         ''), NULLIF(TRIM(p.province),         '')) AS resolved_province
+        FROM persons p
+        LEFT JOIN households h ON h.id = p.household_id
+        WHERE p.id = ?
+        LIMIT 1
+    ");
+    $stmt->execute([$personId]);
+    $person = $stmt->fetch(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    echo "<div class='p-3 text-danger'>Query error: " . htmlspecialchars($e->getMessage()) . "</div>";
+    exit;
+}
+
+if (!$person) {
+    echo "<div class='p-3'>Person not found.</div>";
+    exit;
+}
+
+$barangay = $person['resolved_barangay'] ?? '';
+$city_mun = $person['resolved_city_mun'] ?? '';
+$province = $person['resolved_province'] ?? '';
+
+// Family members table was removed from the view; kept empty so the
+// voter-map code below (which merges $person + $members) still works.
+$members = [];
+
+$benefits = [];
+try {
+    $rb = $db->prepare("SELECT * FROM received_benefits WHERE person_id = ? ORDER BY date_received DESC");
+    $rb->execute([$personId]);
+    $benefits = $rb->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    $benefits = [];
+}
+
+/* ── VOTER MAP ─────────────────────────────────────────────────────────
+   voterMap[ "LASTNAME|FIRSTMIDDLEBLOB" ] = [ entry, entry, ... ]
+   Name + extension (JR/SR/II/III/IV). The address is checked later, and only when a name has
+   more than one voter.
+   Voter DB credentials come from includes/config.php:
+   VOTER_DB_DSN, VOTER_DB_USER, VOTER_DB_PASS                          */
+$normalize = fn(string $s): string =>
+    preg_replace('/\s+/', ' ', strtoupper(trim($s)));
+
+/** Extension words. (V is NOT included: it is a common middle initial.) */
+$isSuffix = fn(string $w): bool =>
+    (bool) preg_match('/^(JR\.?|SR\.?|II|III|IV)$/i', $w);
+
+/** Extension without dots/spaces, upper-case (JR., Jr → JR). */
+$normExt = fn(string $s): string =>
+    preg_replace('/[^A-Z0-9]/', '', strtoupper($s));
+
+$makeBlob = fn(string $fn, string $mn): string =>
+    preg_replace('/\s+/', '', $normalize($fn) . $normalize($mn));
+
+/**
+ * Name parts of a person for matching: [blob, ext, first, middle].
+ * ext comes from name_ext; if that is empty, a JR/SR/II/III/IV typed at
+ * the end of the first or middle name is used instead.
+ * A person with an extension (JR) is a DIFFERENT person from one without.
+ */
+
+$personParts = function (array $p) use ($normalize, $normExt, $isSuffix, $makeBlob): array {
+    $ext   = $normExt($p['name_ext'] ?? '');
+    $strip = function (string $s) use ($normalize, $normExt, $isSuffix, &$ext): string {
+        $t = array_values(array_filter(explode(' ', $normalize($s))));
+        if ($t && $isSuffix(end($t))) {
+            $x = $normExt(array_pop($t));
+            if ($ext === '') $ext = $x;
+        }
+        return implode(' ', $t);
+    };
+    $mn = $strip($p['middle_name'] ?? '');
+    $fn = $strip($p['first_name']  ?? '');
+    return [$makeBlob($fn, $mn), $ext, $fn, $mn];
+};
+
+$voterMap = [];
+if (defined('VOTER_DB_DSN')) {
+    try {
+        $voterDb = new PDO(
+            VOTER_DB_DSN,
+            VOTER_DB_USER,
+            VOTER_DB_PASS,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+        );
+
+        // Only fetch voters whose last name appears on this page
+        $lastNames = [];
+        foreach (array_merge([$person], $members) as $r) {
+            $ln = $normalize($r['last_name'] ?? '');
+            if ($ln !== '') $lastNames[$ln] = true;
+        }
+        $lastNames = array_keys($lastNames);
+
+        if (!empty($lastNames)) {
+            $orConds = [];
+            $vparams = [];
+            foreach ($lastNames as $i => $ln) {
+                $orConds[] = "fullname LIKE :ln{$i}";
+                $vparams[":ln{$i}"] = $ln . ',%';
+            }
+
+            // No status filter here: a voter with a blank status must still
+            // count when deciding whether a name is unique or duplicated.
+            $vstmt = $voterDb->prepare("
+                SELECT fullname, barangay, municipality, id_picture, voting_status
+                FROM   citizens_master_list
+                WHERE  (" . implode(' OR ', $orConds) . ")
+            ");
+            $vstmt->execute($vparams);
+            $voters = $vstmt->fetchAll();
+
+            foreach ($voters as $v) {
+                $raw = $normalize($v['fullname'] ?? '');
+                if ($raw === '') continue;
+
+                if (strpos($raw, ',') !== false) {
+                    [$last, $rest] = array_map('trim', explode(',', $raw, 2));
+                } else {
+                    $toks = array_values(array_filter(explode(' ', $raw)));
+                    $last = array_pop($toks) ?? '';
+                    $rest = implode(' ', $toks);
+                }
+
+                $rest   = str_replace(',', ' ', $rest);
+                $tokens = array_values(array_filter(explode(' ', $rest)));
+                $ext    = '';
+                while (count($tokens) > 1 && $isSuffix(end($tokens))) {
+                    $x = $normExt(array_pop($tokens));
+                    if ($ext === '') $ext = $x;
+                }
+
+                $blobA = $makeBlob($tokens[0] ?? '', implode(' ', array_slice($tokens, 1)));
+                $blobB = null;
+                if (count($tokens) >= 2) {
+                    $blobB = $makeBlob(
+                        $tokens[0] . ' ' . $tokens[1],
+                        implode(' ', array_slice($tokens, 2))
+                    );
+                }
+
+                $entry = [
+                    'status'  => $v['voting_status'] ?? null,
+                    'picture' => $v['id_picture'] ?? '',
+                    'brgy'    => $normalize($v['barangay']     ?? ''),
+                    'mun'     => $normalize($v['municipality'] ?? ''),
+                ];
+
+                $lastKey = $normalize($last);
+
+                $voterMap[$lastKey . '|' . $blobA . '|' . $ext][] = $entry;
+                if ($blobB !== null && $blobB !== $blobA) {
+                    $voterMap[$lastKey . '|' . $blobB . '|' . $ext][] = $entry;
+                }
+            }
+        }
+    } catch (Exception $e) {
+        error_log('Voter DB error: ' . $e->getMessage());
+        $voterMap = [];
+    }
+}
+
+/* ── isVoter helper ─────────────────────────────────────────────────────
+   1) Name found once          → use that voter's value (no address check).
+   2) Name found two or more   → check address (barangay + municipality).
+      - exactly one match            → use it.
+      - several with the same status → use it.
+      - otherwise                    → no status (never guess).          */
+function isVoter(array $r, array $voterMap, callable $normalize, callable $personParts,
+                 string $brgy = '', string $city = ''): array
+{
+    [$blob, $ext] = $personParts($r);
+    $lastKey = $normalize($r['last_name'] ?? '');
+    $brgyKey = $normalize($brgy ?: ($r['resolved_barangay']  ?? $r['barangay']          ?? ''));
+    $munKey  = $normalize($city ?: ($r['resolved_city_mun']  ?? $r['city_municipality'] ?? ''));
+
+    $candidates = $voterMap[$lastKey . '|' . $blob . '|' . $ext] ?? [];
+    $entry      = null;
+
+    if (count($candidates) === 1) {
+        $entry = $candidates[0];
+    } elseif (count($candidates) > 1) {
+        $sameAddr = array_values(array_filter($candidates, fn($c) =>
+            $c['brgy'] === $brgyKey && $c['mun'] === $munKey
+        ));
+
+        if (count($sameAddr) === 1) {
+            $entry = $sameAddr[0];
+        } elseif (count($sameAddr) > 1
+                  && count(array_unique(array_column($sameAddr, 'status'))) === 1) {
+            $entry = $sameAddr[0];
+        }
+    }
+
+    $status = $entry['status'] ?? null;
+    if (!in_array($status, ['Y', 'U', 'N'], true)) $status = null;
+
+    return [
+        'is_voter' => $status === 'Y',
+        'status'   => $status,               // 'Y', 'U', 'N', or null (no match)
+        'picture'  => $entry['picture'] ?? '',
+    ];
+}
+
+/* ── Voter status ───────────────────────────────────────────────────── */
+$personVoterData = isVoter($person, $voterMap, $normalize, $personParts, $barangay, $city_mun);
+$personIsVoter   = $personVoterData['is_voter'];
+$personVoterPic  = $personVoterData['picture'];
+
+/* ── Age from birthday ─────────────────────────────────────────────── */
+function calculateAge(?string $birthday): string {
+    if (empty($birthday)) return '';
+    try {
+        $bday  = new DateTime($birthday);
+        $today = new DateTime('today');
+        if ($bday > $today) return ''; // future date guard
+        return (string) $today->diff($bday)->y;
+    } catch (Exception $e) {
+        return '';
+    }
+}
+
+/* ── Initials + gender ──────────────────────────────────────────────── */
+$headerInitials = strtoupper(
+    substr($person['first_name'] ?? '', 0, 1) .
+    substr($person['last_name']  ?? '', 0, 1)
+);
+$isFemale = strtolower($person['sex'] ?? '') === 'female';
+?>
+
+<style>
+/* Everything is scoped to the modal so it can't leak into the page behind it.
+   Same type scale as the list pages: Inter, .85rem body text, 1.15rem titles,
+   muted labels, and the same breakpoints (1100 / 991 / 767 / 575). */
+#viewContent {
+    font-family:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif;
+    color:#1e1e1e;
+    -webkit-font-smoothing:antialiased;
+}
+#viewContent .modal-title { font-size:1.15rem; font-weight:600; line-height:1.3; }
+
+#viewModalBody { max-height:calc(90vh - 80px); overflow-y:auto; font-size:.85rem; line-height:1.5; }
+#viewModalBody h6 { font-size:.95rem; font-weight:600; margin-bottom:.5rem; }
+#viewModalBody table { font-size:.85rem; line-height:1.5; }
+#viewModalBody th { font-weight:600; letter-spacing:0; }
+#viewModalBody td { text-align:center; font-weight:400; }
+
+/* ── PERSONAL INFO TABLE ── */
+#viewModalBody .personal-info-left {
+    margin-bottom:0; width:100%;
+    --bs-table-border-color:#dbd4d4; --bs-border-color:#dbd4d4;
+}
+#viewModalBody .personal-info-left,
+#viewModalBody .personal-info-left > :not(caption) > *,
+#viewModalBody .personal-info-left > :not(caption) > * > * { border-color:#dbd4d4 !important; }
+#viewModalBody .personal-info-left > tbody { border-top:0 !important; }
+#viewModalBody .personal-info-left th,
+#viewModalBody .personal-info-left td { padding-left:.7rem !important; }
+#viewModalBody .personal-info-left th { width:1%; white-space:nowrap; padding-right:10px; text-align:left; font-size:.82rem; font-weight:500; color:#6b6a66; }
+#viewModalBody .personal-info-left td {
+    width:100%; max-width:0; overflow:hidden; text-overflow:ellipsis;
+    white-space:nowrap; text-align:left; font-weight:500;
+}
+
+/* ── PHOTO + INFO ROW ── */
+#viewModalBody .photo-info-row { display:flex; align-items:stretch; }
+/* Double border: outer = thin (photo-col), inner = bold (photo-frame), white gap between */
+#viewModalBody .photo-col {
+    flex:0 0 25%; width:25%; min-height:330px;
+    border:1px solid #dbd4d4; border-right:0; background:#fff;
+    padding:6px; box-sizing:border-box;
+}
+#viewModalBody .photo-frame {
+    border:1px solid #3b3535; box-sizing:border-box;
+}
+@media (min-width:768px) {
+    #viewModalBody .personal-info-left { height:100%; }
+}
+
+/* ── ASSISTANCE TABLE ── */
+#viewModalBody .table-responsive th { white-space:nowrap; font-size:.82rem; }
+
+/* ── TABLET (768px–991px) ── */
+@media (max-width:991px) {
+    #viewModalBody, #viewModalBody table { font-size:.82rem; }
+    #viewContent .modal-title { font-size:1.05rem; }
+    #viewModalBody .photo-col { flex:0 0 30%; width:30%; min-height:300px; }
+}
+
+/* ── MOBILE: photo on top, table below (<768px) ── */
+@media (max-width:767px) {
+    #viewModalBody .photo-info-row { flex-direction:column; }
+    #viewModalBody .photo-col {
+        width:auto !important; flex:0 0 auto; min-height:0;
+        align-self:center; margin-bottom:10px;
+        border-right:1px solid #dbd4d4;
+    }
+    #viewModalBody .photo-frame {
+        flex:none !important; width:150px; aspect-ratio:3/4;
+    }
+}
+
+/* ── PHONE (<576px): label above value, values wrap ── */
+@media (max-width:575px) {
+    #viewModalBody { padding:.85rem; }
+    #viewModalBody, #viewModalBody table { font-size:.8rem; }
+    #viewContent .modal-header { padding:.75rem .85rem; }
+    #viewContent .modal-title { font-size:.95rem; }
+    #viewModalBody .personal-info-left,
+    #viewModalBody .personal-info-left tbody,
+    #viewModalBody .personal-info-left tr,
+    #viewModalBody .personal-info-left th,
+    #viewModalBody .personal-info-left td { display:block; width:100%; height:auto; }
+    #viewModalBody .personal-info-left tr { border-bottom:1px solid #dbd4d4; padding:6px 0; }
+    #viewModalBody .personal-info-left th,
+    #viewModalBody .personal-info-left td { border:0 !important; padding:0 .7rem !important; }
+    #viewModalBody .personal-info-left th { font-size:.7rem; color:#6b6a66; white-space:normal; }
+    #viewModalBody .personal-info-left td {
+        max-width:none; overflow:visible; white-space:normal;
+        word-break:break-word; min-height:1.4em;
+    }
+}
+</style>
+
+<!-- MODAL HEADER -->
+<div class="modal-header text-dark" style="background-color: #ffffff; border-bottom: 1px solid #dee2e6;">
+<?php $personVoterStatus = $personVoterData['status'] ?? null; ?>
+
+    <h5 class="modal-title" style="word-break:break-word;min-width:0;">
+        <?= htmlspecialchars(
+            $person['last_name']           . ', ' .
+            $person['first_name']          . ' '  .
+            ($person['middle_name'] ?? '') . ' '  .
+            ($person['name_ext']    ?? '')
+        ) ?>
+
+        <?php if ($personVoterStatus === 'Y'): ?>
+            <span style="
+                display:inline-flex;align-items:center;gap:4px;
+                background:rgba(16,185,129,.15);
+                border:1px solid rgba(16,185,129,.6);
+                border-radius:20px;padding:2px 10px;
+                font-size:.7rem;font-weight:700;letter-spacing:.5px;
+                color:#065f46;vertical-align:middle;margin-left:8px;">
+                <i class="bi bi-patch-check-fill"></i> SPG
+            </span>
+        <?php elseif ($personVoterStatus === 'U'): ?>
+            <span style="
+                display:inline-flex;align-items:center;gap:4px;
+                background:rgba(255,193,7,.2);
+                border:1px solid rgba(255,193,7,.7);
+                border-radius:20px;padding:2px 10px;
+                font-size:.7rem;font-weight:700;letter-spacing:.5px;
+                color:#92400e;vertical-align:middle;margin-left:8px;">
+                <i class="bi bi-question-circle-fill"></i> UNDECIDED
+            </span>
+        <?php elseif ($personVoterStatus === 'N'): ?>
+            <span style="
+                display:inline-flex;align-items:center;gap:4px;
+                background:rgba(220,53,69,.12);
+                border:1px solid rgba(220,53,69,.6);
+                border-radius:20px;padding:2px 10px;
+                font-size:.7rem;font-weight:700;letter-spacing:.5px;
+                color:#842029;vertical-align:middle;margin-left:8px;">
+                <i class="bi bi-x-circle-fill"></i> MFA
+            </span>
+        <?php endif; ?>
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+</div>
+
+<!-- MODAL BODY -->
+<div class="modal-body" id="viewModalBody" style="opacity:0;transition:opacity 0.3s ease;background-color:#ffffff;">
+
+    <!-- PERSONAL INFO -->
+    <h6 class="fw-bold mb-2">PERSONAL INFO</h6>
+
+    <div class="photo-info-row" style="gap:0;margin-bottom:1rem;">
+
+        <!-- LEFT: photo -->
+        <div class="photo-col" style="display:flex;flex-direction:column;">
+            <?php
+            // Server-side existence check against the same folder img_proxy.php
+            // reads from, so the placeholder is decided up front.
+            if (!defined('VOTER_PIC_DIR')) {
+                define('VOTER_PIC_DIR', '/home/u562908097/domains/mclcares.com/public_html/sub_domain_office/assets/img/id-picture/');
+            }
+
+            $voterPicFile = '';
+            if (!empty($personVoterPic)) {
+                $candidate = basename($personVoterPic);
+                if (preg_match('/\.(jpe?g|png|gif|webp)$/i', $candidate)
+                    && file_exists(VOTER_PIC_DIR . $candidate)) {
+                    $voterPicFile = $candidate;
+                }
+            }
+
+            // Fallback: the person's own uploaded photo (persons.profile_image)
+            $ownProfileImg = trim($person['profile_image'] ?? '');
+            $hasVoterImage = $voterPicFile !== '';
+            $hasOwnImage   = !$hasVoterImage && $ownProfileImg !== '';
+            $hasImage      = $hasVoterImage || $hasOwnImage;
+
+            $photoSrc = $hasVoterImage
+                ? '../residents/img_proxy.php?f=' . urlencode($voterPicFile)
+                : ($hasOwnImage
+                    ? '/assets/res-img/' . urlencode($ownProfileImg)
+                    : '');
+
+            $placeholderImage = $isFemale
+                ? '../../assets/icon/female.png'
+                : '../../assets/icon/male.png';
+            ?>
+
+            <!-- Photo (fills the whole column) -->
+            <div class="photo-frame" style="
+                flex:1 1 0;
+                overflow:hidden;
+                background:<?= $hasImage ? ($isFemale ? '#db2777' : '#2563eb') : '#fff' ?>;
+                display:flex;
+                align-items:stretch;
+                justify-content:center;
+                position:relative;
+            ">
+            <?php if ($hasImage): ?>
+                <img
+                    src="<?= htmlspecialchars($photoSrc) ?>"
+                    alt="<?= htmlspecialchars($headerInitials) ?>"
+                    style="width:100%;height:100%;object-fit:cover;background:#fff;"
+                    onerror="
+                        this.style.display='none';
+                        this.parentElement.style.background='#fff';
+                        this.nextElementSibling.style.display='flex';
+                    "
+                >
+            <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;">
+                <img src="<?= $placeholderImage ?>" alt="No Image" style="width:100%;height:100%;object-fit:cover;">
+            </div>
+            <?php else: ?>
+                <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;">
+                    <img src="<?= $placeholderImage ?>" alt="No Image" style="width:100%;height:100%;object-fit:cover;">
+                </div>
+            <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- RIGHT: single info table -->
+        <div style="flex:1;min-width:0;display:flex;">
+            <table class="table table-bordered table-sm align-middle mb-0 personal-info-left">
+                <tr><th>GENDER</th><td><?= htmlspecialchars($person['sex'] ?? '') ?></td></tr>
+                <tr><th>CIVIL STATUS</th><td><?= htmlspecialchars($person['civil_status'] ?? '') ?></td></tr>
+                <tr><th>BIRTHDAY</th><td><?= !empty($person['birthday']) ? date('m/d/Y', strtotime($person['birthday'])) : '' ?></td></tr>
+                <tr><th>AGE</th><td><?= htmlspecialchars(calculateAge($person['birthday'] ?? null)) ?></td></tr>
+                <tr><th>EDUCATIONAL ATTAINMENT</th><td><?= htmlspecialchars($person['educational_attainment'] ?? '') ?></td></tr>
+                <tr><th>COURSE / STRAND</th><td><?= htmlspecialchars($person['course'] ?? '') ?></td></tr>
+                <tr><th>OCCUPATION</th><td><?= htmlspecialchars($person['occupation'] ?? '') ?></td></tr>
+                <tr><th>CELLPHONE NO.</th><td><?= htmlspecialchars($person['cellphone_no'] ?? '') ?></td></tr>
+                <tr><th>REMARKS</th><td><?= htmlspecialchars($person['remarks'] ?? '') ?></td></tr>
+            </table>
+        </div>
+
+    </div>
+
+    <!-- RECEIVED BENEFITS -->
+    <h6 class="fw-bold mb-2">RECEIVED ASSISTANCE</h6>
+    <?php if ($benefits): ?>
+        <div class="table-responsive">
+        <table class="table table-bordered table-sm mb-3">
+            <thead class="table-primary">
+                <tr>
+                    <th class="text-center">PROGRAM NAME</th>
+                    <th class="text-center">ASSISTANCE TYPE</th>
+                    <th class="text-center">AMOUNT</th>
+                    <th class="text-center">DATE RECEIVED</th>
+                    <th class="text-center">REMARKS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($benefits as $b): ?>
+                    <tr>
+                        <td class="text-center"><?= htmlspecialchars($b['program_name']) ?></td>
+                        <td class="text-center" style="padding:0;vertical-align:middle;">
+                            <?= htmlspecialchars(ucwords(strtolower($b['benefit_type']))) ?>
+                        </td>
+                        <td class="text-center">
+                            <?= $b['amount'] !== null ? '₱ ' . number_format($b['amount'], 2) : '-' ?>
+                        </td>
+                        <td class="text-center">
+                            <?= !empty($b['date_received']) ? date('m/d/Y', strtotime($b['date_received'])) : '-' ?>
+                        </td>
+                        <td class="text-center" style="vertical-align:middle;">
+                            <?php $rm = trim($b['remarks'] ?? ''); ?>
+                            <?php if ($rm !== ''): ?>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary view-remarks-btn py-0"
+                                        style="white-space:nowrap;"
+                                        data-program="<?= htmlspecialchars($b['program_name'] ?? '') ?>"
+                                        data-remarks="<?= htmlspecialchars($rm) ?>">
+                                    <i class="bi bi-chat-left-text"></i> View
+                                </button>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        </div>
+    <?php else: ?>
+        <p class="text-muted small mb-3">No benefits recorded for this person.</p>
+    <?php endif; ?>
+
+</div><!-- /modal-body -->
+
+<script>
+    setTimeout(() => {
+        const body = document.getElementById('viewModalBody');
+        if (body) body.style.opacity = '1';
+    }, 50);
+</script>
+
+<script>
+function getModalTarget() {
+    return document.getElementById('viewContent');
+}
+
+(function () {
+    if (window._editFromViewHandler) {
+        document.removeEventListener('click', window._editFromViewHandler);
+    }
+    window._editFromViewHandler = function (e) {
+        const btn = e.target.closest('#editFromViewBtn');
+        if (!btn) return;
+        const personId = btn.dataset.personId;
+        const target   = getModalTarget();
+        if (!target) return;
+        target.innerHTML = (typeof window.mclLoaderHtml === 'function')
+            ? window.mclLoaderHtml()   // MCL logo with the loading bar
+            : '<div class="d-flex justify-content-center align-items-center p-5"><div class="spinner-border text-primary"></div></div>';
+        fetch('add.php?edit=' + personId, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(r => r.text())
+            .then(html => { target.innerHTML = html; })
+            .catch(() => {
+                target.innerHTML = `
+                    <div class="p-5 text-center text-danger">
+                        <i class="bi bi-exclamation-circle fs-3 d-block mb-2"></i>
+                        Failed to load edit form.
+                    </div>`;
+            });
+    };
+    document.addEventListener('click', window._editFromViewHandler);
+})();
+</script>
+
+<script>
+(function () {
+    if (window._remarksHandler) document.removeEventListener('click', window._remarksHandler);
+    if (window._piResizeHandler) window.removeEventListener('resize', window._piResizeHandler);
+
+    function closeOverlay() {
+        const o = document.getElementById('remarksOverlay');
+        if (o) o.remove();
+        document.removeEventListener('keydown', escHandler);
+    }
+    function escHandler(e) { if (e.key === 'Escape') { e.stopPropagation(); closeOverlay(); } }
+
+    function showOverlay(titleText, text) {
+        closeOverlay();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'remarksOverlay';
+        overlay.style.cssText =
+            'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.5);' +
+            'display:flex;align-items:center;justify-content:center;padding:16px;';
+
+        const box = document.createElement('div');
+        box.style.cssText =
+            'background:#fff;border-radius:8px;width:100%;max-width:520px;' +
+            'max-height:80vh;display:flex;flex-direction:column;overflow:hidden;' +
+            "font-family:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif;font-size:.85rem;";
+
+        const head = document.createElement('div');
+        head.style.cssText =
+            'background:#0073ea;color:#fff;padding:12px 16px;display:flex;' +
+            'justify-content:space-between;align-items:center;';
+        const title = document.createElement('strong');
+        title.style.fontSize = '.95rem';
+        title.textContent = titleText;
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'btn-close btn-close-white';
+        x.addEventListener('click', closeOverlay);
+        head.append(title, x);
+
+        const body = document.createElement('div');
+        body.style.cssText = 'padding:16px;overflow-y:auto;max-height:300px;white-space:pre-wrap;word-break:break-word;';
+        body.textContent = text;
+
+        box.append(head, body);
+        overlay.appendChild(box);
+        overlay.addEventListener('click', ev => { if (ev.target === overlay) closeOverlay(); });
+        document.body.appendChild(overlay);
+        document.addEventListener('keydown', escHandler);
+    }
+
+    // Swap values that don't fit on one line for a "View" button
+    function markTruncated() {
+        document.querySelectorAll('.personal-info-left td').forEach(td => {
+            if (td.dataset.full === undefined) td.dataset.full = td.textContent.trim();
+            const full = td.dataset.full;
+            if (full === '') return;
+
+            td.textContent = full;   // restore so it can be measured fresh
+
+            if (td.scrollWidth > td.clientWidth) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'btn btn-sm btn-outline-primary pi-view-btn py-0';
+                b.style.whiteSpace = 'nowrap';
+                b.innerHTML = '<i class="bi bi-chat-left-text"></i> View';
+                td.textContent = '';
+                td.appendChild(b);
+            }
+        });
+    }
+    window._piResizeHandler = markTruncated;
+    window.addEventListener('resize', markTruncated);
+    setTimeout(markTruncated, 100);   // after the modal fades in and fonts settle
+
+    window._remarksHandler = function (e) {
+        // Remarks button in the assistance table
+        const btn = e.target.closest('.view-remarks-btn');
+        if (btn) {
+            showOverlay('Remarks' + (btn.dataset.program ? ' — ' + btn.dataset.program : ''),
+                        btn.dataset.remarks);
+            return;
+        }
+        // "View" button replacing a long personal info value
+        const pi = e.target.closest('.pi-view-btn');
+        if (pi) {
+            const td    = pi.closest('td');
+            const label = (td.previousElementSibling?.textContent || 'Details').replace(/:\s*$/, '');
+            showOverlay(label, td.dataset.full || '');
+        }
+    };
+    document.addEventListener('click', window._remarksHandler);
+})();
+</script>
