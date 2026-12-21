@@ -1,0 +1,2011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ledger</title>
+<script>
+  // Apply saved theme before the page paints, to avoid a flash of the wrong theme.
+  (function(){
+    try {
+      var saved = localStorage.getItem('ledger-theme');
+      if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    } catch (e) {}
+  })();
+</script>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+
+<script>
+  if (typeof window.Chart === "undefined") {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"><\/script>');
+  }
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#F4F6FB; 
+    --surface:#FFFFFF; 
+    --surface-2:#F8FAFC; 
+    --paper:#0F2942; 
+    --ink:#0F172A; 
+    --muted:#62748E; 
+    --line:#E2E8F0; 
+    --navy:#1E40AF; 
+    --navy-dim:#EFF6FF; 
+    --credit:#059669; 
+    --credit-dim:#ECFDF5; 
+    --debit:#D97706; 
+    --debit-dim:#FFFBEB; 
+    --danger:#DC2626; 
+    --focus:#2563EB; 
+    --radius:12px;
+    --login-bg: #FFFFFF;
+    --login-hero-bg: #0B1D30;
+  }
+  
+  /* Eye-friendly, soft muted tones for Dark Mode to reduce harsh contrast */
+  html[data-theme="dark"]{
+    --bg: #121824; 
+    --surface: #1E293B; 
+    --surface-2: #26334D;
+    --paper: #E2E8F0; 
+    --ink: #CBD5E1; 
+    --muted: #94A3B8; 
+    --line: #334155;
+    --navy: #38BDF8; 
+    --navy-dim: #1E293B;
+    --credit: #34D399; 
+    --credit-dim: #16382B;
+    --debit: #FBBF24; 
+    --debit-dim: #3B2E15;
+    --danger: #F87171; 
+    --focus: #38BDF8;
+    --login-bg: #1B2536;
+    --login-hero-bg: #070F1A;
+  }
+
+  html[data-theme="dark"] body {
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  html[data-theme="dark"] .sidebar{ background:#0D1420; border-right: 1px solid var(--line); }
+  html[data-theme="dark"] .brand{ border-bottom-color: rgba(255,255,255,0.12); }
+  html[data-theme="dark"] .brand h1{ color:#fff; }
+  html[data-theme="dark"] .nav-btn{ color:#94A3B8; }
+  html[data-theme="dark"] .nav-btn .nav-icon{ color:#64748B; }
+  html[data-theme="dark"] .nav-btn:hover{ background:rgba(255,255,255,0.06); color:#fff; }
+  html[data-theme="dark"] .nav-btn:hover .nav-icon{ color:#fff; }
+  html[data-theme="dark"] .nav-btn.active{ background:var(--surface); color:var(--paper); box-shadow: inset 3px 0 0 var(--navy); }
+  html[data-theme="dark"] .nav-btn.active .nav-icon{ color:var(--navy); }
+  html[data-theme="dark"] .sidebar-foot{ border-top-color: rgba(255,255,255,0.12); }
+  html[data-theme="dark"] .user-chip{ color:#94A3B8; }
+  html[data-theme="dark"] .user-chip .who{ color:#fff; }
+  html[data-theme="dark"] .sidebar .btn-ghost{ color:#fff; border-color:rgba(255,255,255,0.22); }
+  html[data-theme="dark"] .sidebar .btn-ghost:hover{ background:rgba(255,255,255,0.08); border-color:rgba(255,255,255,0.4); }
+  html[data-theme="dark"] .excel-table-container{ background:var(--surface); }
+  html[data-theme="dark"] .excel-table th, 
+  html[data-theme="dark"] .excel-table td {
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  html[data-theme="dark"] .excel-table th {
+    background-color: #162032;
+    color: #7DD3FC;
+    border-bottom: 2px solid var(--line);
+  }
+  html[data-theme="dark"] .btn{ color:#F1F5F9; background-color:var(--navy); }
+  html[data-theme="dark"] .btn-outline{ color:#F1F5F9; border-color:var(--line); }
+  html[data-theme="dark"] .btn-outline:hover{ background:var(--navy-dim); color:#38BDF8; }
+
+  html[data-theme="dark"] .panel,
+  html[data-theme="dark"] .form-card,
+  html[data-theme="dark"] .dash-stat-card,
+  html[data-theme="dark"] .list-card,
+  html[data-theme="dark"] .login-card {
+    background-color: var(--surface);
+    border-color: var(--line);
+    color: var(--ink);
+  }
+  
+  select {
+    color: var(--ink);
+    background-color: var(--surface);
+  }
+  select option {
+    color: #0F172A;
+    background-color: #FFFFFF;
+  }
+  html[data-theme="dark"] select option {
+    color: #E2E8F0;
+    background-color: #1B2536;
+  }
+
+  input[type="date"],
+  input[type="datetime-local"],
+  input[type="month"] {
+    color-scheme: light;
+    position: relative;
+  }
+  html[data-theme="dark"] input[type="date"],
+  html[data-theme="dark"] input[type="datetime-local"],
+  html[data-theme="dark"] input[type="month"] {
+    color-scheme: dark;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+  input[type="month"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.8;
+  }
+  html[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+  html[data-theme="dark"] input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+  html[data-theme="dark"] input[type="month"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    filter: invert(1) brightness(100%);
+  }
+
+  .theme-toggle{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#CBE1FE;font-size:16px;font-weight:500;cursor:pointer;width:100%;text-align:left;margin-bottom:10px;transition:all 0.2s;}
+  html:not([data-theme="dark"]) .theme-toggle{background:var(--surface-2);border-color:var(--line);color:var(--ink);}
+  .theme-toggle:hover{filter:brightness(1.1);background:rgba(255,255,255,0.12);}
+  html:not([data-theme="dark"]) .theme-toggle:hover{background:var(--navy-dim);color:var(--navy);}
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--bg);color:var(--ink);font-family: Arial, Helvetica, sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased;}
+  h1,h2,h3{font-family: Arial, Helvetica, sans-serif;font-weight:600;margin:0;}
+  .mono{font-family: Arial, Helvetica, sans-serif;}
+  button{font-family: Arial, Helvetica, sans-serif;cursor:pointer;}
+  input,select{font-family: Arial, Helvetica, sans-serif;}
+  a{color:inherit;}
+  .screen{display:none;}
+  .screen.active{display:block;}
+
+  .excel-table-container {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100vh - 250px);
+    min-height: 340px;
+    overflow-x: auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    position: relative;
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.01);
+  }
+  html[data-theme="dark"] .excel-table-container {
+    background: var(--surface);
+  }
+  .excel-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size:16px;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  .excel-table th, .excel-table td {
+    border: 1px solid var(--line);
+    border-top: none;
+    border-left: none;
+    padding: 10px 14px;
+    text-align: left;
+    white-space: nowrap;
+    background-color: inherit;
+  }
+  .excel-table th:first-child, .excel-table td:first-child {
+    border-left: 1px solid var(--line);
+  }
+
+  /* --- Row entrance animation: data appears into the sheet rather than snapping in --- */
+  @keyframes rowIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .excel-table tbody tr { animation: rowIn 0.32s ease both; }
+  .excel-table tbody tr:nth-child(1){animation-delay:0.00s;}
+  .excel-table tbody tr:nth-child(2){animation-delay:0.02s;}
+  .excel-table tbody tr:nth-child(3){animation-delay:0.04s;}
+  .excel-table tbody tr:nth-child(4){animation-delay:0.06s;}
+  .excel-table tbody tr:nth-child(5){animation-delay:0.08s;}
+  .excel-table tbody tr:nth-child(6){animation-delay:0.10s;}
+  .excel-table tbody tr:nth-child(7){animation-delay:0.12s;}
+  .excel-table tbody tr:nth-child(8){animation-delay:0.14s;}
+  .excel-table tbody tr:nth-child(9){animation-delay:0.16s;}
+  .excel-table tbody tr:nth-child(10){animation-delay:0.18s;}
+  .excel-table tbody tr:nth-child(11){animation-delay:0.20s;}
+  .excel-table tbody tr:nth-child(12){animation-delay:0.22s;}
+  .excel-table tbody tr:nth-child(13){animation-delay:0.24s;}
+  .excel-table tbody tr:nth-child(14){animation-delay:0.26s;}
+  .excel-table tbody tr:nth-child(15){animation-delay:0.28s;}
+  .excel-table tbody tr:nth-child(n+16){animation-delay:0.30s;}
+  @media (prefers-reduced-motion: reduce){
+    .excel-table tbody tr{ animation:none; }
+  }
+  .excel-table th {
+    background-color: var(--paper);
+    color: #ffffff;
+    font-weight: 600;
+    font-size:14.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    position: sticky;
+    top: 0;
+    z-index: 25;
+  }
+  html[data-theme="dark"] .excel-table th {
+    background-color: #162032;
+    color: #7DD3FC;
+    border-bottom: 2px solid var(--line);
+  }
+  html[data-theme="dark"] .excel-table td {
+    border-color: var(--line);
+    color: var(--ink);
+  }
+  .excel-table tfoot th,
+  .excel-table tfoot td {
+    position: sticky;
+    bottom: 0;
+    z-index: 25;
+    background-color: var(--surface-2);
+    border-top: 2px solid var(--line);
+    box-shadow: 0 -2px 4px rgba(0,0,0,0.02);
+  }
+  /* The footer's own left cell wasn't included in the horizontal freeze rules
+     below (those only covered thead/tbody), so it scrolled sideways while
+     the Date/Description columns above it stayed put. Freeze it too. */
+  #page-expenses .excel-table tfoot td:first-child {
+    left: 0;
+    z-index: 26;
+  }
+  html[data-theme="dark"] .excel-table tfoot th,
+  html[data-theme="dark"] .excel-table tfoot td {
+    background-color: var(--surface);
+  }
+  .excel-table tbody tr:nth-child(even) { background-color: var(--surface-2); }
+  html[data-theme="dark"] .excel-table tbody tr:nth-child(even) { background-color: #172133; }
+  .excel-table tbody tr:hover { background-color: var(--navy-dim); }
+  html[data-theme="dark"] .excel-table tbody tr:hover { background-color: #22304A; }
+  
+  #billing-excel-body tr:nth-child(even),
+  #ledger-excel-body tr:nth-child(even) { background-color: #ffffff; }
+  html[data-theme="dark"] #billing-excel-body tr:nth-child(even),
+  html[data-theme="dark"] #ledger-excel-body tr:nth-child(even) { 
+    background-color: var(--surface); 
+  }
+  
+  html[data-theme="dark"] #ledger-excel-body tr[style*="background"] {
+    background-color: #1B2A42 !important;
+    color: #7DD3FC !important;
+  }
+  #ledger-excel-body tr[style*="background"] {
+    background-color: #EFF6FF !important;
+    color: #1E40AF !important;
+  }
+
+  /* --- STICKY COLUMNS FOR EXPENSE SHEET (Date & Item Name) with opaque background covering --- */
+  #page-expenses .excel-table thead th:nth-child(1),
+  #page-expenses .excel-table tbody td:nth-child(1) {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    width: 110px;
+    min-width: 110px;
+    background-color: #ffffff;
+  }
+  html[data-theme="dark"] #page-expenses .excel-table tbody td:nth-child(1) {
+    background-color: var(--surface);
+  }
+  #page-expenses .excel-table thead th:nth-child(1) {
+    z-index: 30;
+    background-color: var(--paper);
+  }
+  html[data-theme="dark"] #page-expenses .excel-table thead th:nth-child(1) {
+    background-color: #162032;
+  }
+
+  /* The "Total for Billing X" row uses colspans (3 real <td>s, not 12), so the
+     nth-child rules above misfire and pin the wrong cells in place — that's
+     the row that looked "stuck in the middle" while scrolling. Exempt it. */
+  #page-expenses .excel-table tbody tr.subtotal-row td {
+    position: static !important;
+    left: auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  #page-expenses .excel-table thead th:nth-child(2),
+  #page-expenses .excel-table tbody td:nth-child(2) {
+    position: sticky;
+    left: 110px;
+    z-index: 2;
+    width: 220px;
+    min-width: 220px;
+    max-width: 220px;
+    white-space: normal;
+    word-break: break-word;
+    background-color: #ffffff;
+    box-shadow: 4px 0 6px -2px rgba(0, 0, 0, 0.04);
+  }
+  html[data-theme="dark"] #page-expenses .excel-table tbody td:nth-child(2) {
+    background-color: var(--surface);
+    box-shadow: 4px 0 6px -2px rgba(0, 0, 0, 0.2);
+  }
+  #page-expenses .excel-table thead th:nth-child(2) {
+    z-index: 30;
+    background-color: var(--paper);
+    box-shadow: 4px 0 6px -2px rgba(0, 0, 0, 0.1);
+  }
+  html[data-theme="dark"] #page-expenses .excel-table thead th:nth-child(2) {
+    background-color: #162032;
+    box-shadow: 4px 0 6px -2px rgba(0, 0, 0, 0.3);
+  }
+
+  @media (max-width:600px){
+    #page-expenses .excel-table thead th:nth-child(1),
+    #page-expenses .excel-table tbody td:nth-child(1) {
+      width: 78px;
+      min-width: 78px;
+    }
+    #page-expenses .excel-table thead th:nth-child(2),
+    #page-expenses .excel-table tbody td:nth-child(2) {
+      left: 78px;
+      width: 140px;
+      min-width: 140px;
+      max-width: 140px;
+    }
+    /* The Cash Balance total lives in the table's tfoot, which is only
+       reachable by scrolling the excel-table-container both down (past
+       every row) and right (past the Cash In/Out columns) — on a phone
+       that's easy to miss entirely. Show it as a plain badge next to the
+       section header instead, always visible without any scrolling. */
+    #exp-total-balance-mobile { display: inline-block !important; }
+  }
+
+  .excel-table .num { text-align: right; font-family: Arial, Helvetica, sans-serif; }
+
+  .status-pill{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.02em;padding:2px 8px;border-radius:999px;line-height:1.5;white-space:nowrap;}
+  .status-pill.status-billed{background:#dcfce7;color:#166534;}
+  .status-pill.status-pending{background:#fef3c7;color:#92400e;}
+  .status-pill.status-unbilled{background:#fee2e2;color:#991b1b;}
+  html[data-theme="dark"] .status-pill.status-billed{background:rgba(34,197,94,0.18);color:#4ade80;}
+  html[data-theme="dark"] .status-pill.status-pending{background:rgba(245,158,11,0.18);color:#fbbf24;}
+  html[data-theme="dark"] .status-pill.status-unbilled{background:rgba(239,68,68,0.18);color:#f87171;}
+  .excel-table .cash-in { color: var(--credit); font-weight: 500; }
+  .excel-table .cash-out { color: var(--debit); font-weight: 500; }
+  .excel-table .balance-neg { color: var(--danger); font-weight: 600; }
+
+  .excel-table tr.dup-row td:nth-child(2) { color: var(--danger); }
+  .excel-table tr.search-hidden{ display:none; }
+  .excel-table tr.bill-selected-row{ background: rgba(30, 64, 175, 0.08); }
+  html[data-theme="dark"] .excel-table tr.bill-selected-row{ background: rgba(56, 189, 248, 0.16); }
+
+  #activity-list, .rec-list, .table-scroll{scrollbar-width:thin;scrollbar-color:#CBD5E1 transparent;}
+  #activity-list::-webkit-scrollbar, .rec-list::-webkit-scrollbar, .table-scroll::-webkit-scrollbar{width:8px;height:8px;}
+  #activity-list::-webkit-scrollbar-track, .rec-list::-webkit-scrollbar-track, .table-scroll::-webkit-scrollbar-track{background:transparent;}
+  #activity-list::-webkit-scrollbar-thumb, .rec-list::-webkit-scrollbar-thumb, .table-scroll::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:8px;}
+  #activity-list::-webkit-scrollbar-thumb:hover, .rec-list::-webkit-scrollbar-thumb:hover, .table-scroll::-webkit-scrollbar-thumb:hover{background:var(--navy);}
+
+  /* --- SYSTEM-WIDE ANIMATIONS & ULTRA-STHETIC BAR GRAPH STYLING --- */
+
+  /* Subtle Blueprint Watermark Background */
+  main {
+    flex: 1;
+    padding: 20px 24px;
+    max-width: 1800px;
+    overflow-x: hidden;
+    position: relative;
+  }
+  main::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: 
+      linear-gradient(to right, rgba(30, 64, 175, 0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(30, 64, 175, 0.025) 1px, transparent 1px);
+    background-size: 35px 35px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  html[data-theme="dark"] main::before {
+    background-image: 
+      linear-gradient(to right, rgba(56, 189, 248, 0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(56, 189, 248, 0.025) 1px, transparent 1px);
+  }
+  main > section {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Page Entrance Fade & Slide */
+  .page.active {
+    animation: fadeInScale 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes fadeInScale {
+    from { opacity: 0; transform: translateY(10px) scale(0.99); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* Logo Tick Glow Pulse */
+  .brand .tick {
+    animation: tickPulse 3s ease-in-out infinite;
+  }
+
+  @keyframes tickPulse {
+    0%, 100% { text-shadow: 0 0 5px rgba(96, 165, 250, 0.4); }
+    50% { text-shadow: 0 0 14px rgba(96, 165, 250, 0.9); }
+  }
+
+  /* Sliding Indicator Bar & Glow for Active Navigation */
+  .nav-btn {
+    position: relative;
+  }
+
+  /* Dashboard Stat Cards Shimmer / Hover Lift */
+  .dash-stat-card {
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: cardFloatUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+
+  .dash-stat-card:nth-child(1) { animation-delay: 0.05s; }
+  .dash-stat-card:nth-child(2) { animation-delay: 0.1s; }
+  .dash-stat-card:nth-child(3) { animation-delay: 0.15s; }
+  .dash-stat-card:nth-child(4) { animation-delay: 0.2s; }
+  .dash-stat-card:nth-child(5) { animation-delay: 0.25s; }
+
+  @keyframes cardFloatUp {
+    from { opacity: 0; transform: translateY(15px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .dash-stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 25px -5px rgba(30, 64, 175, 0.12);
+  }
+
+  .dash-stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%; width: 50%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+    animation: cardShimmer 6s ease-in-out infinite;
+  }
+
+  @keyframes cardShimmer {
+    0% { left: -100%; }
+    20% { left: 200%; }
+    100% { left: 200%; }
+  }
+
+  .panel {
+    animation: panelSlideIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+  }
+  .panel:has(canvas):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 32px -8px rgba(30, 64, 175, 0.1);
+  }
+  canvas {
+    filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.04));
+  }
+
+  .dash-main-column .panel:nth-child(2) { animation-delay: 0.15s; }
+  .dash-side-column .panel:nth-child(1) { animation-delay: 0.1s; }
+  .dash-side-column .panel:nth-child(2) { animation-delay: 0.2s; }
+
+  @keyframes panelSlideIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Glowing Status Accents on Tags */
+  .tag.paid, .tag.healthy { box-shadow: 0 0 10px rgba(5, 150, 105, 0.25); }
+  .tag.pending, .tag.warning { box-shadow: 0 0 10px rgba(217, 119, 6, 0.3); animation: tagAttention 2.5s ease-in-out infinite; }
+  .tag.critical { box-shadow: 0 0 12px rgba(220, 38, 38, 0.35); animation: tagAttention 2s ease-in-out infinite; }
+
+  @keyframes tagAttention {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.15); }
+  }
+
+  /* --- LOGIN SCREEN ANIMATIONS --- */
+  #login-screen.active{
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    padding: 48px 24px;
+    overflow: auto;
+  }
+
+  #login-screen.active::before{
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(30, 64, 175, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(30, 64, 175, 0.035) 1px, transparent 1px);
+    background-size: 36px 36px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  html[data-theme="dark"] #login-screen.active::before{
+    background-image:
+      linear-gradient(to right, rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(56, 189, 248, 0.035) 1px, transparent 1px);
+  }
+
+  .login-container {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    width: 100%;
+    max-width: 980px;
+    min-height: unset;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px -20px rgba(15, 23, 42, 0.28), 0 0 0 1px var(--line);
+    position: relative;
+    z-index: 1;
+    animation: loginCardIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes loginCardIn {
+    from { opacity: 0; transform: translateY(16px) scale(0.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @media (max-width: 960px) {
+    .login-container {
+      grid-template-columns: 1fr;
+    }
+    .login-hero-side {
+      display: none !important;
+    }
+  }
+
+  .login-hero-side {
+    background: var(--login-hero-bg);
+    color: #F8FAFC;
+    padding: 48px 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+    border-right: 1px solid var(--line);
+  }
+
+  .hero-animation-stage {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1;
+  }
+
+  .blueprint-grid {
+    position: absolute;
+    inset: -50%;
+    background-image: 
+      linear-gradient(to right, rgba(56, 189, 248, 0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(56, 189, 248, 0.07) 1px, transparent 1px);
+    background-size: 40px 40px;
+    animation: gridScroll 30s linear infinite;
+  }
+
+  @keyframes gridScroll {
+    0% { transform: translate(0, 0); }
+    100% { transform: translate(40px, 40px); }
+  }
+
+  .floating-element {
+    position: absolute;
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 8px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    z-index: 2;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+  }
+
+  .hero-graph-card {
+    margin-top: 32px;
+    max-width: 380px;
+    padding: 18px 20px 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    animation: fadeIn 0.8s ease 0.2s both;
+  }
+  .hero-graph-caption {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #7DD3FC;
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+  .hero-graph {
+    display: block;
+    width: 100%;
+    height: 64px;
+  }
+
+
+  .hero-brand, .hero-content, .hero-footer {
+    position: relative;
+    z-index: 3;
+  }
+
+  .hero-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 17px;
+    letter-spacing: 0.12em;
+    color: #93C5FD;
+    font-weight: 600;
+  }
+
+  .hero-content h2 {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 43.5px;
+    line-height: 1.2;
+    margin-bottom: 18px;
+    color: #F8FAFC;
+    letter-spacing: -0.01em;
+  }
+
+  .hero-content p {
+    font-size: 18.5px;
+    color: #94A3B8;
+    line-height: 1.65;
+    max-width: 420px;
+  }
+
+  .hero-badges {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+  }
+
+  .hero-badge-item {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 14.5px;
+    color: #E2E8F0;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+
+  .hero-footer {
+    font-size: 15px;
+    color: #94A3B8;
+    font-family: Arial, Helvetica, sans-serif;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .hero-footer::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background: var(--credit);
+    border-radius: 50%;
+  }
+
+  .login-form-side {
+    background: var(--login-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    position: relative;
+  }
+
+  .login-top-controls {
+    position: absolute;
+    top: 20px;
+    right: 24px;
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 400px;
+    animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards;
+    opacity: 0;
+  }
+
+  @keyframes slideUp {
+    from { transform: translateY(20px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .login-card h1 {
+    font-size: 32px;
+    color: var(--paper);
+    margin-bottom: 8px;
+    letter-spacing: -0.01em;
+  }
+  .login-sub {
+    color: var(--muted);
+    font-size: 16.5px;
+    margin-bottom: 26px;
+    line-height: 1.5;
+  }
+  
+  .field {
+    margin-bottom: 20px;
+  }
+  .field label {
+    display: block;
+    font-size: 14.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  .form-hint {
+    margin-top: 8px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--debit);
+    background: var(--debit-dim);
+    border: 1px solid rgba(217, 119, 6, 0.25);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  /* Plain informational readout (remaining contract / profit outlook) —
+     distinct from .form-hint's amber "suggestion/warning" styling, since
+     this is just a read-only calculation, not something needing review. */
+  #billing-net-hint.form-hint {
+    color: var(--muted);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+  }
+  .link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    margin-left: 2px;
+    color: var(--navy);
+    font-weight: 600;
+    font-size: 14.5px;
+    text-decoration: underline;
+    cursor: pointer;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  .link-btn:hover { color: var(--focus); }
+  .field input {
+    width: 100%;
+    padding: 13px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 17px;
+    outline: none;
+    transition: all 0.2s ease;
+  }
+  html[data-theme="dark"] .field input,
+  html[data-theme="dark"] .field select,
+  html[data-theme="dark"] .field textarea {
+    background-color: #172133;
+    color: #F1F5F9;
+    border-color: #475569;
+  }
+  .field input:focus {
+    border-color: var(--focus);
+    background: var(--surface);
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+  }
+  html[data-theme="dark"] .field input:focus,
+  html[data-theme="dark"] .field select:focus,
+  html[data-theme="dark"] .field textarea:focus {
+    border-color: #38BDF8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+  }
+
+  .cumulative-preview{display:none;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:-4px 0 16px;font-size:16px;line-height:1.6;color:var(--ink);}
+  .cumulative-preview.show{display:block;}
+  .cumulative-preview .row{display:flex;justify-content:space-between;gap:10px;}
+  .cumulative-preview .row + .row{margin-top:3px;}
+  .cumulative-preview .lbl{color:var(--muted);}
+  .cumulative-preview .val{font-family: Arial, Helvetica, sans-serif;font-weight:600;}
+  .cumulative-preview .bar-track{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px;}
+  .cumulative-preview .bar-fill{height:100%;border-radius:3px;transition:width .15s ease;}
+  .cumulative-preview.warn{border-color:#FDE68A;background:var(--debit-dim);}
+  .cumulative-preview.critical{border-color:#FECACA;background:#FEF2F2;}
+  .field input:disabled{color:var(--muted);background:var(--surface-2);}
+
+  /* --- Custom calendar icon: guarantees a visible icon on every browser/OS,
+       since the native date-picker glyph is drawn by the browser itself and
+       its color can end up low-contrast (or invisible) depending on the
+       machine's browser/OS theme. This one is drawn by us, so it always
+       matches the app's palette regardless of device. --- */
+  .date-field { position: relative; }
+  .date-field input[type="date"] { padding-left: 42px; }
+  .date-field-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .date-field input[type="date"]:focus ~ .date-field-icon { color: var(--navy); }
+  html[data-theme="dark"] .date-field-icon { color: #94A3B8; }
+  html[data-theme="dark"] .date-field input[type="date"]:focus ~ .date-field-icon { color: #38BDF8; }
+
+  .btn{border:none;border-radius:10px;padding:14px 18px;font-size:18px;font-weight:600;background:var(--navy);color:#fff;transition:all 0.2s ease;box-shadow: 0 2px 4px rgba(30, 64, 175, 0.15);}
+  .btn:hover{filter:brightness(1.08); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(30, 64, 175, 0.25);}
+  .btn:active{transform:translateY(0); box-shadow: none;}
+  .btn:disabled, .btn.is-loading{opacity:0.75; cursor:not-allowed; filter:none; transform:none; box-shadow:none;}
+  .btn-spinner{display:inline-block; width:14px; height:14px; margin-right:8px; vertical-align:-2px; border-radius:50%; border:2px solid rgba(255,255,255,0.4); border-top-color:#fff; animation:btn-spin 0.7s linear infinite;}
+  @keyframes btn-spin{to{transform:rotate(360deg);}}
+  #global-loading-bar{position:fixed; top:0; left:0; width:0%; height:3px; z-index:9999; background:linear-gradient(90deg, var(--navy), #38BDF8); opacity:0; pointer-events:none; transition:width 0.25s ease, opacity 0.2s ease; box-shadow:0 0 8px rgba(30,64,175,0.5);}
+  #global-loading-bar.active{opacity:1; width:70%; transition:width 6s cubic-bezier(0.1,0.6,0.2,1), opacity 0.2s ease;}
+  #global-loading-bar.done{opacity:0; width:100%; transition:width 0.2s ease, opacity 0.35s ease 0.15s;}
+  .btn-block{width:100%; margin-top: 6px;}
+
+  .pass-wrap{position:relative;}
+  .pass-wrap input{padding-right:44px;}
+  .pass-toggle{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:transparent;border:none;color:var(--muted);padding:6px;display:flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;transition:color 0.2s;}
+  .pass-toggle:hover{color:var(--navy);background:var(--navy-dim);}
+
+  .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--ink);}
+  .btn-outline{background:var(--surface);border:1px solid var(--line);color:var(--navy);padding:9px 14px;font-size:16.5px;font-weight:500;border-radius:8px;box-shadow: 0 1px 2px rgba(0,0,0,0.02);}
+  .btn-outline:hover{border-color:var(--navy);background:var(--navy-dim);}
+  .btn-danger{background:transparent;border:1px solid var(--line);color:var(--danger);padding:6px 10px;font-size:15.5px;border-radius:8px;}
+  .btn-danger:hover{background:#FEF2F2;border-color:#FECACA;}
+
+  .login-hint{margin-top:24px;font-size:15px;color:var(--muted);border-top:1px dashed var(--line);padding-top:16px;line-height:1.6;text-align:center;}
+  .login-error{color:var(--danger);font-size:16px;margin-bottom:16px;display:none;background: #FEF2F2;border: 1px solid #FECACA;padding: 10px 12px;border-radius: 8px;animation: shake 0.4s ease;}
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  #main-app.active{display:flex;min-height:100vh;}
+
+  /* --- Mobile nav: hidden on desktop, becomes a slide-in drawer below 900px --- */
+  .mobile-topbar{display:none;}
+  .mobile-nav-backdrop{display:none;}
+  #mobile-nav-toggle{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:20.5px;cursor:pointer;flex-shrink:0;}
+  @media (max-width:900px){
+    .mobile-topbar{
+      display:flex;align-items:center;justify-content:space-between;
+      padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line);
+      position:sticky;top:0;z-index:500;width:100%;
+    }
+    .mobile-topbar-brand{display:flex;align-items:baseline;gap:8px;}
+    .mobile-topbar-brand .tick{color:var(--navy);font-family: Arial, Helvetica, sans-serif;font-size:16px;}
+    .mobile-topbar-brand h1{font-size:19.5px;color:var(--ink);letter-spacing:-0.01em;}
+    #main-app.active{flex-direction:column;}
+    .sidebar{
+      position:fixed;top:0;left:0;height:100vh;width:240px;z-index:700;
+      transform:translateX(-100%);box-shadow:none;
+      transition:transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    #main-app.mobile-nav-open .sidebar{transform:translateX(0);box-shadow:10px 0 28px rgba(15,23,42,0.22);}
+    #main-app.mobile-nav-open .mobile-nav-backdrop{display:block;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:650;}
+    #main-app.sheet-expanded .sidebar{width:240px;padding:24px 18px;}
+    #main-app.sheet-expanded .nav-label, #main-app.sheet-expanded .user-chip{display:block;opacity:1;width:auto;overflow:visible;}
+    .sheet-expand-btn{display:none;}
+    main{max-width:none;padding:16px;width:100%;}
+  }
+  @media (max-width:520px){
+    main{padding:12px;}
+    .mobile-topbar{padding:10px 14px;}
+  }
+
+
+  /* --- Expand sheet: sidebar collapses to a slim icon rail, more room for the table --- */
+  .sidebar, .sidebar *{ transition: width 0.22s ease, padding 0.22s ease, opacity 0.18s ease, background 0.2s ease, box-shadow 0.2s ease; }
+  #main-app.sheet-expanded .sidebar{width:68px;padding:24px 10px;}
+  #main-app.sheet-expanded main{max-width:none;}
+  #main-app.sheet-expanded .brand{justify-content:center;padding-left:0;padding-right:0;gap:0;}
+  #main-app.sheet-expanded .nav-btn{justify-content:center;padding:12px 0;gap:0;}
+  #main-app.sheet-expanded .nav-btn.active{box-shadow:none;background:var(--navy-dim);}
+  #main-app.sheet-expanded .theme-toggle{justify-content:center;padding:9px 0;}
+  #main-app.sheet-expanded .sidebar .btn-ghost{padding:10px 0;gap:0;}
+  #main-app.sheet-expanded .nav-label,
+  #main-app.sheet-expanded .user-chip{display:none;opacity:0;width:0;overflow:hidden;}
+
+  .sheet-expand-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex-shrink:0;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--muted);cursor:pointer;padding:0;transition:all 0.2s;}
+  .sheet-expand-btn:hover{border-color:var(--navy);color:var(--navy);background:var(--navy-dim);}
+  .sheet-expand-btn .expand-icon{font-size:16px;line-height:1;}
+  html[data-theme="dark"] .sheet-expand-btn{background:var(--surface);border-color:var(--line);color:#AEC2DA;}
+
+  .sidebar{width:240px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--line);padding:24px 18px;display:flex;flex-direction:column;overflow:hidden;}
+  .brand{display:flex;align-items:baseline;gap:8px;padding:0 6px 22px 6px;border-bottom:1px solid var(--line);margin-bottom:18px;}
+  .brand .tick{color:var(--navy);font-family: Arial, Helvetica, sans-serif;font-size:16px;flex-shrink:0;}
+  .brand h1{font-size:23px;color:var(--ink);letter-spacing:-0.01em;white-space:nowrap;}
+  nav{display:flex;flex-direction:column;gap:4px;flex:1;}
+  .nav-btn{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:8px;background:transparent;border:none;color:#475569;font-size:16.5px;text-align:left;font-weight:500;transition:all 0.2s;white-space:nowrap;}
+  .nav-icon{display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .nav-btn:hover{background:var(--surface-2);color:var(--ink);}
+  .nav-btn.active{background:var(--navy-dim);color:var(--navy);box-shadow:inset 3px 0 0 var(--navy);}
+  .sidebar-foot{border-top:1px solid var(--line);padding-top:16px;margin-top:10px;}
+  .user-chip{font-size:15px;color:#64748B;margin-bottom:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .user-chip .who{color:var(--ink);font-weight:600;}
+  .sidebar .btn-ghost{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ink);border-color:var(--line);font-weight:500;}
+  .sidebar .btn-ghost:hover{background:var(--surface-2);border-color:var(--muted);}
+  .page{display:none;}
+  .page.active{display:block;}
+
+  /* --- Page transition: content cascades in from top to bottom when
+       switching pages, instead of snapping into view all at once. --- */
+  @keyframes pageReveal {
+    from { opacity: 0; transform: translateY(-14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .page.active > * {
+    animation: pageReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .page.active > *:nth-child(1){ animation-delay: 0.00s; }
+  .page.active > *:nth-child(2){ animation-delay: 0.06s; }
+  .page.active > *:nth-child(3){ animation-delay: 0.12s; }
+  .page.active > *:nth-child(4){ animation-delay: 0.18s; }
+  .page.active > *:nth-child(5){ animation-delay: 0.24s; }
+  .page.active > *:nth-child(n+6){ animation-delay: 0.30s; }
+  @media (prefers-reduced-motion: reduce){
+    .page.active > * { animation: none; }
+  }
+  .page-head{margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;}
+  .page-head h2{font-size:27.5px;color:var(--paper);letter-spacing:-0.01em;}
+  .page-head p{color:var(--muted);font-size:16px;margin-top:4px;}
+  .eyebrow{font-size:13px;letter-spacing:0.1em;text-transform:uppercase;color:var(--navy);margin-bottom:4px;font-family: Arial, Helvetica, sans-serif;font-weight:600;}
+  .head-actions{display:flex;gap:10px;flex-wrap:wrap;}
+
+  .dash-hero-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  @media(max-width: 1200px) {
+    .dash-hero-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media(max-width: 768px) {
+    .dash-hero-grid { grid-template-columns: 1fr; }
+  }
+  
+  .dash-stat-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);
+  }
+  .dash-stat-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; width: 4px; height: 100%;
+    background: var(--navy);
+  }
+  .dash-stat-card.credit-card::after { background: var(--credit); }
+  .dash-stat-card.debit-card::after { background: var(--debit); }
+  
+  .dash-stat-card .label {
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .dash-stat-card .value {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 22px;
+    color: var(--paper);
+    font-weight: 600;
+  }
+  .dash-stat-card .value.credit { color: var(--credit); }
+  .dash-stat-card .value.debit { color: var(--debit); }
+
+  /* Net profit "wallet card" — styled like a physical card instead of a plain stat tile */
+  .wallet-card {
+    background-image:
+      radial-gradient(circle at 88% -15%, rgba(125, 211, 252, 0.22), transparent 55%),
+      linear-gradient(135deg, #0F2942 0%, #1B3A5C 55%, #0C2036 100%);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: #F1F5F9;
+  }
+  .wallet-card::after { display: none; } /* skip the flat accent bar other stat cards use */
+  .wallet-card .wallet-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .wallet-card .wallet-chip {
+    width: 30px;
+    height: 22px;
+    border-radius: 5px;
+    background: linear-gradient(135deg, #F1D8A0, #B98D3E);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .wallet-card .wallet-chip::before,
+  .wallet-card .wallet-chip::after {
+    content: '';
+    position: absolute;
+    background: rgba(15,41,66,0.4);
+  }
+  .wallet-card .wallet-chip::before { top: 50%; left: 2px; right: 2px; height: 1px; transform: translateY(-50%); }
+  .wallet-card .wallet-chip::after { left: 50%; top: 2px; bottom: 2px; width: 1px; transform: translateX(-50%); }
+  .wallet-card .wallet-brand {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 12.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(241,245,249,0.6);
+  }
+  .wallet-card .label { color: rgba(241,245,249,0.62); }
+  .wallet-card .value {
+    color: #ffffff;
+    font-size: 25.5px;
+    letter-spacing: 0.01em;
+  }
+  .wallet-card .wallet-bottom {
+    margin-top: 16px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 12.5px;
+    letter-spacing: 0.16em;
+    color: rgba(241,245,249,0.45);
+  }
+  html[data-theme="dark"] .dash-stat-card.wallet-card {
+    background-color: transparent;
+    background-image:
+      radial-gradient(circle at 88% -15%, rgba(125, 211, 252, 0.22), transparent 55%),
+      linear-gradient(135deg, #0F2942 0%, #1B3A5C 55%, #0C2036 100%);
+    border-color: rgba(255,255,255,0.08);
+    color: #F1F5F9;
+  }
+
+  .dash-layout-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1024px) {
+    .dash-layout-grid { grid-template-columns: 1fr; }
+  }
+
+  .dash-main-column, .dash-side-column {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px;box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.01);}
+  .panel h3{font-size:18px;color:var(--paper);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;}
+  
+  #activity-list{max-height:200px;overflow-y:auto;}
+  .activity-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15.5px;}
+  .activity-row:last-child{border-bottom:none;}
+  .activity-left{display:flex;flex-direction:column;gap:2px;}
+  .activity-left .name{color:var(--ink);font-weight:500;}
+  .activity-left .meta{color:var(--muted);font-size:14px;}
+  .amt{font-family: Arial, Helvetica, sans-serif;font-weight:600;}
+  .amt.credit{color:var(--credit);}
+  .amt.debit{color:var(--debit);}
+  .empty-note{color:var(--muted);font-size:16px;padding:10px 0;}
+  
+  .chart-wrap{position:relative;height:210px;}
+  .chart-wrap-sm{position:relative;height:170px;}
+
+  .form-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05);}
+  .form-card h3{font-size:20.5px;color:var(--paper);margin-bottom:4px;}
+  .form-card .sub{font-size:15.5px;color:var(--muted);margin-bottom:16px;}
+  
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(15, 23, 42, 0.5);backdrop-filter: blur(4px);z-index:600;align-items:flex-start;justify-content:center;padding:48px 20px;overflow-y:auto;}
+  .modal-overlay.active{display:flex;}
+  .modal-card{width:100%;max-width:680px;position:relative;animation:modalIn .2s cubic-bezier(0.16, 1, 0.3, 1);}
+  .modal-card .form-card{box-shadow:0 24px 48px -12px rgba(15, 23, 42, 0.2);padding:32px;}
+  .modal-card .form-card h3{font-size: 27.5px;margin-bottom:24px;}
+  .modal-card .form-card .sub{font-size:17px;margin-bottom:20px;}
+  .modal-card .field{margin-bottom:18px;}
+  .modal-card .field label{font-size:15px;margin-bottom:6px;}
+  .modal-card .field input, .modal-card .field select{font-size:18.5px;padding:12px 14px;border-radius:10px;}
+  .modal-card .date-field input[type="date"]{padding-left:42px;}
+  .modal-card .date-field-icon{left:14px;}
+  .modal-card .field small{font-size:15.5px;}
+  .modal-card .form-row{gap:14px;}
+  .modal-card .form-row-3{gap:14px;}
+  .modal-card .btn{font-size:18.5px;padding:14px 20px;}
+  .modal-card .btn-outline{font-size:17px;padding:12px 18px;}
+  .modal-close{position:absolute;top:20px;right:20px;width:36px;height:36px;border-radius:50%;border:none;background:var(--surface-2);color:var(--muted);font-size:20.5px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.2s;}
+  .modal-close:hover{background:var(--navy-dim);color:var(--navy);}
+  @keyframes modalIn{ from{opacity:0;transform:translateY(12px) scale(0.98);} to{opacity:1;transform:translateY(0) scale(1);} }
+  @media (prefers-reduced-motion: reduce){ .modal-card{animation:none;} }
+  .form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .form-row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+
+  @media (max-width:600px){
+    .form-row, .form-row-3{grid-template-columns:1fr;}
+    .modal-overlay{padding:24px 12px;}
+    .modal-card .form-card{padding:22px 18px;}
+  }
+  
+  .list-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px;box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.01);
+    display:flex;flex-direction:column;}
+  .list-head{display:flex;justify-content:space-between;align-items:center;padding:2px 0 12px;border-bottom:1px solid var(--line);flex-shrink:0;flex-wrap:wrap;row-gap:10px;column-gap:12px;}
+  .list-head h3{font-size:19px;color:var(--paper);}
+  .count-pill{font-size:14px;color:var(--muted);font-family: Arial, Helvetica, sans-serif;background:var(--surface-2);padding:3px 8px;border-radius:20px;border:1px solid var(--line);}
+
+  .ledger-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:4px;}
+  .ledger-toolbar-group{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+  .ledger-toolbar input[type="text"],
+  .ledger-toolbar select{font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);}
+  .ledger-toolbar .btn-outline{font-size:14px;padding:5px 8px;}
+  .status-legend-icon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--muted);font-size:12.5px;cursor:default;flex-shrink:0;}
+  .dupes-toggle-btn{background:none;border:none;padding:0;font-size:14px;color:var(--danger);text-decoration:underline;cursor:pointer;}
+  
+  .tag{display:inline-block;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;padding:3px 9px;border-radius:20px;border:1px solid var(--line);color:var(--muted);white-space:nowrap;font-weight:500;}
+  .tag.paid{color:var(--credit);border-color:#A7F3D0;background:var(--credit-dim);}
+  .tag.pending{color:var(--debit);border-color:#FDE68A;background:var(--debit-dim);}
+  .tag.scheduled{color:var(--focus);border-color:#BFDBFE;background:var(--navy-dim);}
+  .tag.healthy{color:var(--credit);border-color:#A7F3D0;background:var(--credit-dim);}
+  .tag.warning{color:var(--debit);border-color:#FDE68A;background:var(--debit-dim);}
+  .tag.critical{color:var(--danger);border-color:#FECACA;background:#FEF2F2;}
+  
+  #recommendations-panel{margin-top:0;padding:14px 18px;}
+  #recommendations-panel h3{font-size:18px;margin-bottom:10px;}
+  .rec-list{display:flex;flex-direction:column;gap:8px;max-height:170px;overflow-y:auto;}
+  .rec-item{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.4;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);}
+  .rec-item .rec-icon{flex-shrink:0;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;margin-top:1px;}
+  .rec-item.good .rec-icon{background:var(--credit-dim);color:var(--credit);border:1px solid #A7F3D0;}
+  .rec-item.info .rec-icon{background:var(--navy-dim);color:var(--navy);border:1px solid #BFDBFE;}
+  .rec-item.warn .rec-icon{background:var(--debit-dim);color:var(--debit);border:1px solid #FDE68A;}
+  .rec-item.bad .rec-icon{background:#FEF2F2;color:var(--danger);border:1px solid #FECACA;}
+  .rec-item.nudge .rec-icon{background:#F3E8FF;color:#7E22CE;border:1px solid #E9D5FF;}
+  html[data-theme="dark"] .rec-item.nudge .rec-icon{background:rgba(168,85,247,0.18);color:#c084fc;border-color:rgba(168,85,247,0.3);}
+  
+  .alert-banner{border:1px solid #FECACA;background:#FEF2F2;border-radius:var(--radius);padding:12px 16px;margin-bottom:16px;display:none;box-shadow: 0 4px 12px rgba(220, 38, 38, 0.05);}
+  .alert-banner.show{display:block;}
+  .alert-banner .alert-head{display:flex;align-items:center;gap:8px;color:var(--danger);font-weight:600;font-size:17px;margin-bottom:8px;}
+  .alert-banner .alert-head .pulse{width:7px;height:7px;border-radius:50%;background:var(--danger);animation:pulse 1.6s ease-in-out infinite;flex-shrink:0;}
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.35;} }
+  .alert-row{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px dashed #FECACA;color:#991B1B;font-size:15.5px;}
+  .alert-row:first-of-type{border-top:none;}
+
+  .report-charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;}
+  @media (max-width:960px){ .report-charts{grid-template-columns:1fr;} }
+
+  #expense-modal .modal-card { max-width: 820px; }
+  #expense-modal .modal-card .form-card { padding: 24px 28px; }
+  #expense-modal .modal-card .field { margin-bottom: 14px; }
+  #expense-modal .modal-card .field label { font-size:14.5px; min-height: 18px; margin-bottom: 5px; display: block; }
+  #expense-modal .modal-card .field input, 
+  #expense-modal .modal-card .field select { font-size:17px; padding: 10px 14px; border-radius: 8px; }
+  #expense-modal .modal-card .date-field input[type="date"] { padding-left: 40px; }
+  #expense-modal .form-row, #expense-modal .form-row-3 { gap: 14px; }
+  #expense-modal .modal-card .btn { padding: 12px 16px; font-size:18.5px; margin-top: 10px; }
+
+  .billing-modal-card { max-width: 860px; }
+  .billing-modal-grid { display:grid; grid-template-columns: 1fr 1fr; gap:24px; align-items:start; }
+  .billing-modal-items { margin-bottom:0; }
+  @media (max-width:760px){ .billing-modal-grid { grid-template-columns: 1fr; } }
+
+  /* ---------- Billing modal: batch item selection ---------- */
+  .billing-items-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; flex-wrap:wrap; }
+  .billing-items-actions { display:flex; gap:6px; }
+  .billing-items-actions button { font-size:12.5px; padding:4px 10px; }
+  .billing-items-summary { font-size:14px; font-weight:600; color:var(--muted); white-space:nowrap; }
+
+  #billing-items-checklist { max-height:300px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; padding:6px; background:var(--surface); display:flex; flex-direction:column; gap:3px; }
+  .billing-item-row { display:flex; align-items:flex-start; gap:10px; padding:8px 9px; border-radius:8px; cursor:pointer; border:1px solid transparent; transition:background .12s ease, border-color .12s ease; }
+  .billing-item-row:hover { background:var(--surface-2); }
+  .billing-item-row.checked { background:var(--navy-dim); border-color:var(--navy); }
+  .billing-item-row.hazard { border-color: rgba(217, 119, 6, 0.35); }
+  .billing-item-row.hazard.checked { background:var(--debit-dim); border-color:var(--debit); }
+  .billing-item-row input[type="checkbox"] { margin-top:3px; width:15px; height:15px; accent-color:var(--navy); flex-shrink:0; cursor:pointer; }
+  .billing-item-row.hazard input[type="checkbox"] { accent-color:var(--debit); }
+  .billing-item-row .bi-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .billing-item-row .bi-desc { font-size:14.5px; line-height:1.3; overflow-wrap:anywhere; }
+  .billing-item-row .bi-meta { display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); flex-wrap:wrap; }
+  .billing-item-row .bi-amount { font-size:14.5px; font-weight:600; white-space:nowrap; padding-left:6px; }
+  .billing-item-tag { display:inline-block; font-size:11.5px; padding:1px 7px; border-radius:999px; background:var(--surface-2); border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .billing-item-tag.hazard { background:var(--debit-dim); border-color:rgba(217, 119, 6, 0.35); color:var(--debit); font-weight:600; }
+  .billing-item-tag.included { background:var(--navy-dim); border-color:var(--navy); color:var(--navy); }
+  .billing-item-tag.unbilled { background:var(--credit-dim); border-color:rgba(5, 150, 105, 0.3); color:var(--credit); }
+  html[data-theme="dark"] .billing-item-row.checked { background:#1B2A44; }
+  html[data-theme="dark"] .billing-item-row.hazard.checked { background:#3B2E15; }
+  html[data-theme="dark"] .billing-item-tag { background:#172133; }
+
+  /* ---------- Report Designer ---------- */
+  #report-designer-modal.modal-overlay{align-items:center;}
+  #report-designer-modal .modal-card{max-width:980px;width:100%;max-height:calc(100vh - 64px);display:flex;}
+  #report-designer-modal .form-card{padding:0;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-height:0;width:100%;}
+  .rd-head{padding:22px 28px 16px;border-bottom:1px solid var(--line);flex-shrink:0;}
+  .rd-head h3{font-size:24px;color:var(--paper);margin-bottom:3px;}
+  .rd-tabs{display:flex;gap:4px;padding:0 28px;border-bottom:1px solid var(--line);background:var(--surface-2);overflow-x:auto;flex-shrink:0;}
+  .rd-tab{border:none;background:transparent;padding:12px 14px;font-size:15.5px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;flex-shrink:0;}
+  .rd-tab.active{color:var(--navy);border-bottom-color:var(--navy);}
+  .rd-body{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);flex:1;min-height:0;}
+  .rd-panels{padding:20px 24px;overflow-y:auto;border-right:1px solid var(--line);min-height:0;}
+  .rd-panel{display:none;}
+  .rd-panel.active{display:block;}
+  .rd-section-label{font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);font-weight:600;margin:16px 0 8px;}
+  .rd-section-label:first-child{margin-top:0;}
+  .rd-field{margin-bottom:14px;}
+  .rd-field label{display:block;font-size:14.5px;color:var(--muted);margin-bottom:5px;font-weight:500;}
+  .rd-field input[type="text"], .rd-field textarea, .rd-field select{width:100%;font-family: Arial, Helvetica, sans-serif;font-size:15.5px;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-sizing:border-box;}
+  .rd-field textarea{resize:vertical;min-height:52px;}
+  .rd-col-list{display:flex;flex-direction:column;gap:2px;}
+  .rd-col-item{display:flex;align-items:flex-start;gap:9px;padding:6px 4px;border-radius:6px;font-size:15px;}
+  .rd-col-item:hover{background:var(--surface-2);}
+  .rd-col-item input{width:15px;height:15px;flex-shrink:0;accent-color:var(--navy);margin-top:2px;}
+  .rd-col-item span{flex:1;min-width:0;word-break:break-word;line-height:1.35;}
+  .rd-swatches{display:flex;flex-wrap:wrap;gap:8px;}
+  .rd-swatch{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer;position:relative;flex-shrink:0;}
+  .rd-swatch.selected{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface);}
+  .rd-swatch.selected::after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;text-shadow:0 1px 2px rgba(0,0,0,0.4);}
+  .rd-radio-row{display:flex;flex-direction:column;gap:6px;}
+  .rd-radio-opt{display:flex;align-items:center;gap:8px;font-size:15px;padding:7px 8px;border-radius:8px;border:1px solid var(--line);cursor:pointer;}
+  .rd-radio-opt:hover{background:var(--surface-2);}
+  .rd-radio-opt input{accent-color:var(--navy);flex-shrink:0;}
+  .rd-radio-opt span{min-width:0;word-break:break-word;}
+  .rd-format-row{display:grid;grid-template-columns:repeat(auto-fit, minmax(78px, 1fr));gap:8px;}
+  .rd-format-opt{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 6px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-size:14.5px;font-weight:600;color:var(--muted);text-align:center;}
+  .rd-format-opt .rd-format-icon{font-size:20.5px;}
+  .rd-format-opt.selected{border-color:var(--navy);color:var(--navy);background:var(--navy-dim);}
+  .rd-preview-wrap{padding:20px 24px;overflow:auto;background:var(--surface-2);min-height:0;min-width:0;}
+  .rd-preview-label{font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);font-weight:600;margin-bottom:10px;}
+  .rd-preview-doc{background:#fff;border-radius:8px;box-shadow:0 4px 14px -4px rgba(15,23,42,0.15);padding:22px 20px;min-height:260px;width:max-content;min-width:100%;box-sizing:border-box;}
+  .rd-preview-title{font-size:18.5px;font-weight:700;margin:0 0 2px;color:#0F172A;word-break:break-word;}
+  .rd-preview-sub{font-size:12.5px;color:#64748B;margin:0 0 12px;word-break:break-word;}
+  .rd-preview-table{width:100%;min-width:max-content;border-collapse:collapse;font-size:12.5px;}
+  .rd-preview-table th{color:#fff;text-align:left;padding:6px 8px;text-transform:uppercase;font-size:11px;letter-spacing:0.03em;white-space:nowrap;}
+  .rd-preview-table td{padding:6px 8px;border-bottom:1px solid #E2E8F0;color:#1E293B;white-space:nowrap;}
+  .rd-preview-table tr.rd-total-row td{font-weight:700;background:#F1F5F9;}
+  .rd-preview-note{margin-top:10px;font-size:12px;color:#94A3B8;font-style:italic;}
+  .rd-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 12px;padding:16px 24px;border-top:1px solid var(--line);flex-shrink:0;}
+  .rd-foot small{color:var(--muted);font-size:14px;}
+  .rd-foot .rd-actions{display:flex;gap:10px;flex-wrap:wrap;}
+  @media (max-width:820px){
+    .rd-body{grid-template-columns:1fr;}
+    .rd-panels{border-right:none;border-bottom:1px solid var(--line);max-height:38vh;}
+    .rd-preview-wrap{max-height:34vh;}
+  }
+  @media (max-width:520px){
+    #report-designer-modal .modal-card{max-height:calc(100vh - 32px);}
+    #report-designer-modal.modal-overlay{padding:16px 12px;}
+    .rd-head{padding:18px 18px 14px;}
+    .rd-tabs{padding:0 18px;}
+    .rd-panels, .rd-preview-wrap{padding:16px 18px;}
+    .rd-foot{padding:14px 18px;flex-direction:column;align-items:stretch;}
+    .rd-foot .rd-actions{justify-content:stretch;}
+    .rd-foot .rd-actions .btn, .rd-foot .rd-actions .btn-outline{flex:1;}
+  }
+</style>
+</head>
+<body>
+<div id="global-loading-bar" aria-hidden="true"></div>
+<div id="app">
+
+  <!-- CONSTRUCTION & FINANCIAL THEMED MOVING LOGIN SCREEN -->
+  <div id="login-screen" class="screen active">
+    <div class="login-container">
+      <div class="login-hero-side">
+        <!-- Subtle Blueprint Grid Backdrop -->
+        <div class="hero-animation-stage">
+          <div class="blueprint-grid"></div>
+        </div>
+
+        <div class="hero-brand">
+          <span>◆</span> CONSTRUCTION & FINANCIAL LEDGER
+        </div>
+        <div class="hero-content">
+          <h2>Engineering Precision Meets Financial Control</h2>
+          <p>Monitor project billing milestones, track material and labor cost disbursements, and manage construction ledgers seamlessly with real-time financial analytics.</p>
+
+          <div class="hero-graph-card">
+            <div class="hero-graph-caption">Cash Flow Trend</div>
+            <svg class="hero-graph" viewBox="0 0 300 80" fill="none" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+              <polyline points="0,64 40,52 80,56 120,32 160,40 200,18 240,26 300,8" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="300" cy="8" r="3.5" fill="#38BDF8"/>
+            </svg>
+          </div>
+
+          <div class="hero-badges">
+            <span class="hero-badge-item">Project Costing</span>
+            <span class="hero-badge-item">Billing &amp; AR Aging</span>
+            <span class="hero-badge-item">Profit Margins</span>
+          </div>
+        </div>
+        <div class="hero-footer">
+          System Operational • Secure Enterprise Workspace
+        </div>
+      </div>
+
+      <div class="login-form-side">
+        <div class="login-top-controls">
+          <button class="theme-toggle" id="login-theme-toggle" type="button" style="width: auto; padding: 8px 12px; border: 1px solid var(--line); color: var(--ink); background: var(--surface);">
+            <span id="login-theme-icon">🌙</span>
+            <span id="login-theme-label" style="font-size: 15px;">Theme</span>
+          </button>
+        </div>
+
+        <div class="login-card">
+          <div class="eyebrow">Sign In</div>
+          <h1>Welcome back</h1>
+          <p class="login-sub">Sign in to access your project financials and ledger.</p>
+          <div class="login-error" id="login-error"></div>
+
+          <form id="login-form">
+            <div class="field">
+              <label for="login-user">Username or Email</label>
+              <input id="login-user" type="text" placeholder="Enter your username or email" autocomplete="username">
+            </div>
+            <div class="field">
+              <label for="login-pass">Password</label>
+              <div class="pass-wrap">
+                <input id="login-pass" type="password" placeholder="Enter your password" autocomplete="current-password">
+                <button type="button" id="login-pass-toggle" class="pass-toggle" aria-label="Show password" aria-pressed="false">
+                  <svg id="login-pass-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <button type="button" id="login-submit" class="btn btn-block">Log In</button>
+          </form>
+
+          <div class="login-hint">Protected by secure enterprise authentication. Authorized users only.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="main-app" class="screen">
+    <div class="mobile-topbar">
+      <div class="mobile-topbar-brand"><span class="tick">◆</span><h1>Ledger</h1></div>
+      <button type="button" id="mobile-nav-toggle" aria-label="Open menu">☰</button>
+    </div>
+    <div class="mobile-nav-backdrop" id="mobile-nav-backdrop"></div>
+    <aside class="sidebar">
+      <div class="brand"><span class="tick">◆</span><h1 class="nav-label">Ledger</h1></div>
+      <nav>
+        <button class="nav-btn active" data-page="dashboard" title="Dashboard">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+          <span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-btn" data-page="projects" title="Projects">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg></span>
+          <span class="nav-label">Projects</span>
+        </button>
+        <button class="nav-btn" data-page="expenses" title="Expense">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v3"/><path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-5a2 2 0 1 0 0 4h6"/></svg></span>
+          <span class="nav-label">Expense</span>
+        </button>
+        <button class="nav-btn" data-page="billing" title="Billing">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v19l-3-2-3 2-3-2-3 2V2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg></span>
+          <span class="nav-label">Billing</span>
+        </button>
+        <button class="nav-btn" data-page="reports" title="Summary Report">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="20" x2="4" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="20" y1="20" x2="20" y2="14"/></svg></span>
+          <span class="nav-label">Summary Report</span>
+        </button>
+      </nav>
+      <div class="sidebar-foot">
+        <button class="theme-toggle" id="theme-toggle" type="button" title="Toggle dark mode">
+          <span id="theme-toggle-icon">🌙</span>
+          <span id="theme-toggle-label" class="nav-label">Dark mode</span>
+        </button>
+        <div class="user-chip nav-label">Signed in as <span class="who" id="current-user">—</span></div>
+        <button class="btn btn-ghost btn-block" id="logout-btn" title="Log out">
+          <span class="nav-icon logout-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>
+          <span class="nav-label">Log out</span>
+        </button>
+      </div>
+    </aside>
+
+    <main>
+      <section id="page-dashboard" class="page active">
+        <div class="page-head">
+          <div><div class="eyebrow">Overview</div><h2>Dashboard</h2><p>Live financial overview across projects.</p></div>
+        </div>
+        
+        <div class="alert-banner" id="alert-banner">
+          <div class="alert-head"><span class="pulse"></span><span id="alert-title">Projects below profit target</span></div>
+          <div id="alert-list"></div>
+        </div>
+
+        <div class="dash-hero-grid">
+          <div class="dash-stat-card">
+            <div class="label">Projects</div>
+            <div class="value" id="stat-projects">0</div>
+          </div>
+          <div class="dash-stat-card">
+            <div class="label">Contract value</div>
+            <div class="value" id="stat-contract">₱0.00</div>
+          </div>
+          <div class="dash-stat-card credit-card">
+            <div class="label">Cash in</div>
+            <div class="value credit" id="stat-cashin">₱0.00</div>
+          </div>
+          <div class="dash-stat-card debit-card">
+            <div class="label">Cash out</div>
+            <div class="value debit" id="stat-cashout">₱0.00</div>
+          </div>
+          <div class="dash-stat-card wallet-card">
+            <div class="wallet-top">
+              <span class="wallet-chip" aria-hidden="true"></span>
+              <span class="wallet-brand">Ledger</span>
+            </div>
+            <div class="label">Net profit</div>
+            <div class="value" id="stat-net">₱0.00</div>
+            <div class="wallet-bottom" id="wallet-card-number">•••• •••• •••• 2026</div>
+          </div>
+        </div>
+
+        <div class="dash-layout-grid">
+          <div class="dash-main-column">
+            <div class="panel">
+              <h3>Recent activity</h3>
+              <div id="activity-list"></div>
+            </div>
+            <div class="panel">
+              <h3>Cash in vs. cash out by project</h3>
+              <div class="chart-wrap"><canvas id="dashChart"></canvas></div>
+            </div>
+          </div>
+          
+          <div class="dash-side-column">
+            <div class="panel" id="recommendations-panel">
+              <h3>Recommendations</h3>
+              <div class="rec-list" id="recommendations-list"></div>
+            </div>
+            <div class="panel">
+              <h3>Budget used vs. profit remaining</h3>
+              <div class="chart-wrap-sm" id="budgetProfitChartWrap"><canvas id="budgetProfitChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="page-projects" class="page">
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Overview</div>
+            <h2>Projects Directory</h2>
+            <p>View, organize, and manage your active project portfolio and contract statuses.</p>
+          </div>
+          <div class="head-actions"><button type="button" id="open-project-modal" class="btn">+ Add project</button></div>
+        </div>
+        <div class="list-card">
+          <div class="list-head"><h3>Active Projects Portfolio</h3><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; row-gap:8px;"><span class="count-pill" id="projects-count">0 total</span><button type="button" class="btn-outline" id="projects-generate-report" style="font-size:14px; padding:5px 8px;">↓ Generate Report</button></div></div>
+          <div class="excel-table-container" style="margin-top: 12px;">
+            <table class="excel-table">
+              <thead>
+                <tr>
+                  <th>Project Title</th>
+                  <th>Reference No.</th>
+                  <th>Location</th>
+                  <th>Contractor</th>
+                  <th class="num">Contract Amount</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="projects-excel-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div class="modal-overlay" id="project-modal">
+        <div class="modal-card">
+          <div class="form-card">
+            <button type="button" class="modal-close" data-modal-close>✕</button>
+            <h3 id="project-form-title">Add project</h3><div class="sub">Set up a new project to bill and track expenses against.</div>
+            <form id="project-form">
+              <div class="form-row">
+                <div class="field"><label for="proj-title">Project title</label><input id="proj-title" type="text" placeholder="e.g. Warehouse rewiring"></div>
+                <div class="field"><label for="proj-idno">Project ID no.</label><input id="proj-idno" type="text" placeholder="e.g. PRJ-2026-014"></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="proj-location">Location</label><input id="proj-location" type="text" placeholder="e.g. Legazpi City, Albay"></div>
+                <div class="field"><label for="proj-contractor">Contractor</label><input id="proj-contractor" type="text" placeholder="e.g. Delgado Builders Inc."></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="proj-amount">Contract amount</label><input id="proj-amount" type="text" inputmode="decimal" class="amount-input" placeholder="0.00"></div>
+                <div class="field"><label for="proj-margin">Target profit margin (%)</label><input id="proj-margin" type="number" min="0" max="100" step="0.5" placeholder="20" value="20"></div>
+              </div>
+              <button type="button" id="project-submit" class="btn btn-block">Add project</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <section id="page-billing" class="page">
+        <div class="page-head">
+          <div><div class="eyebrow">Sheet View</div><h2>Billing</h2><p>Generate invoices, record payments, and ensure all client transactions are properly documented.</p></div>
+          <div class="head-actions"><button type="button" id="open-billing-modal" class="btn">+ Record billing</button></div>
+        </div>
+        <div class="list-card">
+          <div class="list-head">
+            <h3>Billing Records</h3>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; row-gap:8px;">
+              <select id="billing-project-filter" style="font-size:14px; padding:5px 8px; border-radius:6px; border:1px solid var(--line); background:var(--surface);">
+                <option value="">All projects</option>
+              </select>
+              <span class="count-pill" id="billing-count">0 entries</span>
+              <button type="button" class="btn-outline" id="billing-generate-report" style="font-size:14px; padding:5px 8px;">↓ Generate Report</button>
+              <button type="button" class="sheet-expand-btn" data-expand-toggle title="Expand sheet, hide sidebar"><span class="expand-icon">⤢</span></button>
+            </div>
+          </div>
+          <div class="excel-table-container" style="margin-top: 12px;">
+            <table class="excel-table">
+              <thead>
+                <tr>
+                  <th>Billing No.</th>
+                  <th>Billing Date</th>
+                  <th>Billing Name</th>
+                  <th class="num">Accomplishment (%)</th>
+                  <th class="num">Total Amount</th>
+                  <th>Collection Date</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="billing-excel-body">
+                <tr style="font-weight: 500;" data-baseline="true">
+                  <td>—</td>
+                  <td>—</td>
+                  <td>Total for Billing 01 (Partial)</td>
+                  <td class="num">—</td>
+                  <td class="num cash-in">₱432,803.62</td>
+                  <td>—</td>
+                  <td></td>
+                </tr>
+              </tbody>
+              <tfoot id="billing-excel-footer">
+                <tr style="font-weight:bold; background:var(--surface-2);">
+                  <td colspan="4">Total for Billing 01 (Partial)</td>
+                  <td class="num cash-in" id="billing-total-amount">₱432,803.62</td>
+                  <td colspan="2"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div class="modal-overlay" id="billing-modal">
+        <div class="modal-card billing-modal-card">
+          <div class="form-card">
+            <button type="button" class="modal-close" data-modal-close>✕</button>
+            <h3 id="billing-form-title">Record billing</h3><div class="sub" id="billing-form-sub">Bill a project for work completed.</div>
+            <form id="billing-form">
+              <div class="billing-modal-grid">
+                <div class="billing-modal-main">
+                  <div class="field"><label for="billing-project">Project</label><select id="billing-project"></select></div>
+                  <div class="form-row">
+                    <div class="field"><label for="billing-name">Billing Name / Ref</label><input id="billing-name" type="text" placeholder="e.g. Billing 01"></div>
+                    <div class="field date-field"><label for="billing-date">Billing date</label><input id="billing-date" type="date"><span class="date-field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span></div>
+                  </div>
+                  <div class="form-row">
+                    <div class="field"><label for="billing-number">Billing No. / Invoice #</label><input id="billing-number" type="text" placeholder="e.g. BILL-001"></div>
+                    <div class="field"><label for="billing-accomplishment">Accomplishment (%)</label><input id="billing-accomplishment" type="number" min="0" max="100" step="0.1" placeholder="0"></div>
+                  </div>
+                  <div class="field">
+                    <label for="billing-net">Total Amount</label>
+                    <input id="billing-net" type="text" class="amount-input" placeholder="0.00">
+                    <div id="billing-net-hint" class="form-hint" style="display:none;"></div>
+                  </div>
+                  <div class="field date-field"><label for="billing-collection">Collection date</label><input id="billing-collection" type="date"><span class="date-field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span></div>
+                </div>
+                <div class="field billing-modal-items" id="billing-items-field">
+                  <label>Items to bill <span style="font-weight:400; color:var(--muted);">(pick which items this billing covers — optional)</span></label>
+                  <div class="billing-items-toolbar">
+                    <div class="billing-items-actions">
+                      <button type="button" id="billing-items-select-all" class="btn-outline">Select all</button>
+                      <button type="button" id="billing-items-clear-sel" class="btn-outline">Clear</button>
+                    </div>
+                    <div class="billing-items-summary" id="billing-items-summary">0 selected</div>
+                  </div>
+                  <div id="billing-items-checklist"></div>
+                  <div id="billing-items-hint" class="form-hint"></div>
+                </div>
+              </div>
+              <div class="form-row" style="margin-top:14px;">
+                <button type="button" id="billing-submit" class="btn">Record billing</button>
+                <button type="button" id="billing-cancel-edit" class="btn-outline" style="display:none;">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <section id="page-expenses" class="page">
+        <div class="page-head">
+          <div><div class="eyebrow">Sheet View</div><h2>Expense</h2><p>Log every outgoing cost, categorize expenses, and regularly review to prevent overspending.</p></div>
+          <div class="head-actions"><button type="button" id="open-expense-modal" class="btn">+ Log expense</button></div>
+        </div>
+        <div id="ledger-selection-bar" style="display:none; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; padding:10px 14px; border-radius:10px; background:var(--navy-dim); border:1px solid var(--line);">
+          <span id="ledger-selection-summary" style="font-size:15px; font-weight:600;"></span>
+          <button type="button" id="ledger-create-billing-btn" class="btn" style="padding:6px 12px; font-size:14.5px;">+ Create Billing for Selected</button>
+          <button type="button" id="ledger-clear-selection-btn" class="btn-outline" style="padding:6px 12px; font-size:14.5px;">Clear selection</button>
+        </div>
+        <div class="list-card">
+          <div class="list-head" style="flex-wrap:wrap; row-gap:10px;">
+            <h3>General Expense &amp; Cash Flow </h3>
+            <span class="count-pill" id="expenses-count">0 entries</span>
+            <span class="num" id="exp-total-balance-mobile" style="display:none; margin-left:auto; font-family: Arial, Helvetica, sans-serif; font-weight:700; font-size:15.5px;"></span>
+          </div>
+          <div class="ledger-toolbar">
+            <div class="ledger-toolbar-group">
+              <input type="text" id="ledger-search" placeholder="Search…" style="width:140px;">
+              <select id="ledger-project-filter">
+                <option value="">All projects</option>
+              </select>
+              <select id="ledger-billing-filter">
+                <option value="">All</option>
+                <option value="billed">Billed</option>
+                <option value="unbilled">Unbilled</option>
+              </select>
+              <span class="status-legend-icon" tabindex="0" title="Billed = collected · Pending = billed, awaiting collection · Unbilled = no billing yet">ⓘ</span>
+              <button type="button" id="ledger-dupes-toggle" class="dupes-toggle-btn" style="display:none;"></button>
+            </div>
+            <div class="ledger-toolbar-group">
+              <button type="button" class="btn-outline" id="ledger-add-billing">+ Add Billing</button>
+              <button type="button" class="btn-outline" id="ledger-generate-report">↓ Report</button>
+              <button type="button" class="sheet-expand-btn" data-expand-toggle title="Expand sheet, hide sidebar"><span class="expand-icon">⤢</span></button>
+            </div>
+          </div>
+          <div class="excel-table-container" style="margin-top: 12px;">
+            <table class="excel-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Description / Item Name</th>
+                  <th>Unit</th>
+                  <th class="num">Quantity</th>
+                  <th class="num">Unit Cost</th>
+                  <th class="num">Expense</th>
+                  <th class="num" title="Running total of every expense logged so far, top to bottom">Cumulative Expense</th>
+                  <th class="num">Cash In</th>
+                  <th class="num" title="Running total of Cash In minus every expense — your net cash position so far">Cash Balance</th>
+                  <th>Remarks</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-excel-body"></tbody>
+              <tfoot id="ledger-excel-footer">
+                <tr style="font-weight:bold; background:var(--surface-2);">
+                  <td colspan="5">Totals / Balance Summary</td>
+                  <td class="num cash-out" id="exp-total-expense">₱0.00</td>
+                  <td class="num">—</td>
+                  <td class="num cash-in" id="exp-total-cashin">₱0.00</td>
+                  <td class="num" id="exp-total-balance">₱0.00</td>
+                  <td colspan="2"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <div id="ledger-pager" style="display:none; align-items:center; justify-content:center; gap:14px; padding:12px 0 2px;">
+            <button type="button" id="ledger-pager-prev" class="btn-outline" style="font-size:14px; padding:5px 10px;">‹ Prev</button>
+            <span id="ledger-pager-label" style="font-size:14.5px; color:var(--muted);"></span>
+            <button type="button" id="ledger-pager-next" class="btn-outline" style="font-size:14px; padding:5px 10px;">Next ›</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="modal-overlay" id="expense-modal">
+        <div class="modal-card">
+          <div class="form-card">
+            <button type="button" class="modal-close" data-modal-close>✕</button>
+            <h3 id="expense-form-title">Log Expense</h3>
+            <div class="sub">Record individual material or labor disbursement.</div>
+            <form id="expense-form">
+              <div class="field">
+                <label for="expense-project">Project</label>
+                <select id="expense-project"></select>
+              </div>
+              <div class="form-row">
+                <div class="field date-field"><label for="expense-date">Date</label><input id="expense-date" type="date"><span class="date-field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span></div>
+                <div class="field"><label for="expense-desc">Description / Item Name</label><input id="expense-desc" type="text" placeholder="e.g. Cement bags"></div>
+              </div>
+              <div class="form-row-3">
+                <div class="field"><label for="expense-unit">Unit</label><input id="expense-unit" type="text" placeholder="e.g. Bags"></div>
+                <div class="field"><label for="expense-qty">Qty</label><input id="expense-qty" type="number" min="0" placeholder="0"></div>
+                <div class="field"><label for="expense-unitcost">Unit Cost</label><input id="expense-unitcost" type="text" class="amount-input" placeholder="0.00"></div>
+              </div>
+              <div class="field"><label for="expense-remarks">Remarks</label><input id="expense-remarks" type="text" placeholder="Optional notes"></div>
+              <div class="field">
+                <label for="expense-receipt">Receipt Photo (optional)</label>
+                <input id="expense-receipt" type="file" accept="image/*,application/pdf" capture="environment">
+                <div id="expense-receipt-preview" style="display:none; align-items:center; gap:10px; margin-top:8px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2);">
+                  <img id="expense-receipt-thumb" src="" alt="Receipt preview" style="display:none; width:56px; height:56px; object-fit:cover; border-radius:6px; border:1px solid var(--line);">
+                  <span id="expense-receipt-filename" style="font-size:14.5px; color:var(--muted); flex:1; word-break:break-all;"></span>
+                  <a id="expense-receipt-view-link" href="#" target="_blank" rel="noopener" style="display:none; font-size:14px;">View</a>
+                  <button type="button" id="expense-receipt-remove" class="btn-outline" style="padding:3px 9px; font-size:12.5px;">Remove</button>
+                </div>
+              </div>
+              <div id="cumulative-preview" class="cumulative-preview"></div>
+              <button type="button" id="expense-submit" class="btn btn-block" style="margin-top:12px;">Log Expense</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <section id="page-reports" class="page">
+        <div class="page-head">
+          <div><div class="eyebrow">Sheet View</div><h2>Project Summary Report</h2><p></p></div>
+          <div class="head-actions">
+            <button type="button" class="btn-outline" id="report-generate-summary">↓ Generate Report</button>
+          </div>
+        </div>
+
+        <div class="list-card" style="padding:16px;">
+          <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+            <button type="button" class="sheet-expand-btn" data-expand-toggle title="Expand sheet, hide sidebar"><span class="expand-icon">⤢</span></button>
+          </div>
+          <div class="excel-table-container">
+            <table class="excel-table">
+              <thead>
+                <tr>
+                  <th>Project Name</th>
+                  <th class="num">Contract Amount</th>
+                  <th class="num">Received Amount</th>
+                  <th class="num">Total Cost Disbursement</th>
+                  <th class="num">Net Profit</th>
+                  <th class="num">Profit Margin</th>
+                </tr>
+              </thead>
+              <tbody id="report-excel-body"></tbody>
+              <tfoot>
+                <tr style="font-weight:bold; background:var(--surface-2);">
+                  <td>Grand Totals</td>
+                  <td class="num" id="rt-contract">₱0.00</td>
+                  <td class="num cash-in" id="rt-collected">₱0.00</td>
+                  <td class="num cash-out" id="rt-out">₱0.00</td>
+                  <td class="num" id="rt-net">₱0.00</td>
+                  <td class="num" id="rt-margin">—</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="report-charts">
+          <div class="panel"><h3>Net Profit by Project</h3><div class="chart-wrap"><canvas id="profitChart"></canvas></div></div>
+          <div class="panel"><h3>Budget Utilization by Project</h3><div class="chart-wrap"><canvas id="budgetChart"></canvas></div></div>
+        </div>
+      </section>
+
+      <!-- Report Designer: pick content, style/design, and output format before generating any report -->
+      <div class="modal-overlay" id="report-designer-modal">
+        <div class="modal-card">
+          <div class="form-card">
+            <button type="button" class="modal-close" data-modal-close>✕</button>
+            <div class="rd-head">
+              <h3 id="rd-heading">Generate Report</h3>
+              <div class="sub" id="rd-subheading" style="margin:0; font-size:15px;">Choose what's included and how it looks before you export.</div>
+            </div>
+            <div class="rd-tabs">
+              <button type="button" class="rd-tab active" data-rd-tab="content">Content</button>
+              <button type="button" class="rd-tab" data-rd-tab="style">Style &amp; Design</button>
+              <button type="button" class="rd-tab" data-rd-tab="format">Format</button>
+            </div>
+            <div class="rd-body">
+              <div class="rd-panels">
+                <div class="rd-panel active" data-rd-panel="content">
+                  <div id="rd-filter-section" style="display:none;">
+                    <div class="rd-section-label" style="margin-top:0;">Filter data to include</div>
+                    <div class="rd-field">
+                      <label for="rd-filter-project">Project</label>
+                      <select id="rd-filter-project"><option value="">All projects</option></select>
+                    </div>
+                    <div class="rd-field">
+                      <label for="rd-filter-billing">Status</label>
+                      <select id="rd-filter-billing"><option value="">All</option><option value="billed">Billed</option><option value="unbilled">Unbilled</option></select>
+                    </div>
+                  </div>
+                  <div class="rd-field">
+                    <label for="rd-title">Report title</label>
+                    <input type="text" id="rd-title" maxlength="80">
+                  </div>
+                  <div class="rd-field">
+                    <label for="rd-subtitle">Subtitle / notes (optional)</label>
+                    <textarea id="rd-subtitle" maxlength="200" placeholder="e.g. Prepared for management review"></textarea>
+                  </div>
+                  <div class="rd-section-label">Columns to include</div>
+                  <div class="rd-col-list" id="rd-col-list"></div>
+                  <div class="rd-field" style="margin-top:14px;">
+                    <label class="rd-col-item" style="padding:0;"><input type="checkbox" id="rd-include-totals"><span>Include grand totals row</span></label>
+                  </div>
+                </div>
+                <div class="rd-panel" data-rd-panel="style">
+                  <div class="rd-section-label">Accent color</div>
+                  <div class="rd-swatches" id="rd-swatches"></div>
+                  <div class="rd-section-label">Font</div>
+                  <div class="rd-radio-row" id="rd-fonts"></div>
+                  <div class="rd-section-label">Table density</div>
+                  <div class="rd-radio-row" id="rd-density"></div>
+                </div>
+                <div class="rd-panel" data-rd-panel="format">
+                  <div class="rd-section-label">Output format</div>
+                  <div class="rd-format-row" id="rd-format-row"></div>
+                  <div class="rd-field" id="rd-pdf-options" style="margin-top:16px;">
+                    <label for="rd-paper">Paper size</label>
+                    <select id="rd-paper"><option value="A4">A4</option><option value="Letter">Letter</option><option value="Legal">Legal</option></select>
+                  </div>
+                  <div class="rd-field" id="rd-orientation-wrap">
+                    <label for="rd-orientation">Orientation</label>
+                    <select id="rd-orientation"><option value="L">Landscape</option><option value="P">Portrait</option></select>
+                  </div>
+                </div>
+              </div>
+              <div class="rd-preview-wrap">
+                <div class="rd-preview-label">Live preview</div>
+                <div class="rd-preview-doc" id="rd-preview-doc"></div>
+                <div class="rd-preview-note" id="rd-preview-note"></div>
+              </div>
+            </div>
+            <div class="rd-foot">
+              <small id="rd-row-count"></small>
+              <div class="rd-actions">
+                <button type="button" class="btn-outline" data-modal-close>Cancel</button>
+                <button type="button" class="btn" id="rd-generate-btn">Generate &amp; Download</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const loginThemeToggle = document.getElementById('login-theme-toggle');
+    const loginThemeIcon = document.getElementById('login-theme-icon');
+    const loginThemeLabel = document.getElementById('login-theme-label');
+
+    function updateLoginThemeUI() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (loginThemeIcon) loginThemeIcon.textContent = isDark ? '☀️' : '🌙';
+      if (loginThemeLabel) loginThemeLabel.textContent = isDark ? 'Light mode' : 'Dark mode';
+    }
+
+    updateLoginThemeUI();
+
+    const walletCardNumber = document.getElementById('wallet-card-number');
+    if (walletCardNumber) {
+      walletCardNumber.textContent = `•••• •••• •••• ${new Date().getFullYear()}`;
+    }
+
+    if (loginThemeToggle) {
+      loginThemeToggle.addEventListener('click', () => {
+        const currentTheme = document.documentElement.getAttribute('data-theme');
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        if (newTheme === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          localStorage.setItem('ledger-theme', 'dark');
+        } else {
+          document.documentElement.removeAttribute('data-theme');
+          localStorage.setItem('ledger-theme', 'light');
+        }
+        updateLoginThemeUI();
+        const mainToggleLabel = document.getElementById('theme-toggle-label');
+        const mainToggleIcon = document.getElementById('theme-toggle-icon');
+        if (mainToggleLabel) mainToggleLabel.textContent = newTheme === 'dark' ? 'Light mode' : 'Dark mode';
+        if (mainToggleIcon) mainToggleIcon.textContent = newTheme === 'dark' ? '☀️' : '🌙';
+      });
+    }
+
+    // Chart.js Global Vibrant Customization Defaults
+    if (typeof Chart !== 'undefined') {
+      Chart.defaults.font.family = "Arial, Helvetica, sans-serif";
+      Chart.defaults.color = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
+      Chart.defaults.scale.grid.color = getComputedStyle(document.documentElement).getPropertyValue('--line').trim();
+      Chart.defaults.scale.grid.borderDash = [4, 4];
+      Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(15, 23, 42, 0.9)';
+      Chart.defaults.plugins.tooltip.titleFont = { family: 'Arial, Helvetica, sans-serif', weight: '600', size: 15 };
+      Chart.defaults.plugins.tooltip.bodyFont = { family: 'Arial, Helvetica, sans-serif', size: 14 };
+      Chart.defaults.plugins.tooltip.padding = 12;
+      Chart.defaults.plugins.tooltip.cornerRadius = 8;
+    }
+
+    // NOTE: renderExpenses() in app.js already builds the ledger sheet in the
+    // right order — each billing row, followed by the expenses charged to it,
+    // followed by its "Total for Billing X" line, repeated per billing. An
+    // older MutationObserver used to live here that re-sorted the finished
+    // table afterward (pulling every billing row to the very top of the
+    // whole sheet, away from its own items, then reversing everything else).
+    // It was fighting the grouping above and scattering billing rows and
+    // subtotal lines out of their groups, so it's been removed.
+
+
+    const billingTbody = document.getElementById('billing-excel-body');
+    if (billingTbody) {
+      const billingObserver = new MutationObserver((mutations, obs) => {
+        const rows = Array.from(billingTbody.querySelectorAll('tr'));
+        if (rows.length > 0) {
+          let totalAmount = 0;
+          rows.forEach(row => {
+            const cells = row.querySelectorAll('td');
+            if (cells.length > 4) {
+              const valStr = cells[4].textContent.replace(/[^\d.-]/g, '');
+              const val = parseFloat(valStr) || 0;
+              totalAmount += val;
+            }
+          });
+          const totalEl = document.getElementById('billing-total-amount');
+          if (totalEl) {
+            totalEl.textContent = '₱' + totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          }
+
+          const regularRows = rows.filter(r => !r.dataset.baseline);
+          const baselineRow = rows.find(r => r.dataset.baseline);
+
+          if (regularRows.length > 1 && !billingTbody.dataset.isReversed) {
+            obs.disconnect();
+            billingTbody.innerHTML = '';
+            regularRows.reverse().forEach(row => billingTbody.appendChild(row));
+            if (baselineRow) billingTbody.appendChild(baselineRow);
+            billingTbody.dataset.isReversed = "true";
+            billingObserver.observe(billingTbody, { childList: true });
+          } else if (baselineRow && billingTbody.lastElementChild !== baselineRow) {
+            obs.disconnect();
+            billingTbody.appendChild(baselineRow);
+            billingObserver.observe(billingTbody, { childList: true });
+          }
+        } else {
+          delete billingTbody.dataset.isReversed;
+          const totalEl = document.getElementById('billing-total-amount');
+          if (totalEl) totalEl.textContent = '₱0.00';
+        }
+      });
+
+      const billingFilter = document.getElementById('billing-project-filter');
+      if (billingFilter) {
+        billingFilter.addEventListener('change', () => {
+          delete billingTbody.dataset.isReversed;
+        });
+      }
+      billingObserver.observe(billingTbody, { childList: true });
+    }
+  });
+
+  // Helper utility for generating smooth vertical gradients in Chart.js bar datasets
+  function createChartGradient(ctx, colorStart, colorEnd) {
+    const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+    gradient.addColorStop(0, colorStart);
+    gradient.addColorStop(1, colorEnd);
+    return gradient;
+  }
+</script>
+<script src="assets/app.js?v=53"></script>
+</body>
+</html>

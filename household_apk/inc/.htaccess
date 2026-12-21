@@ -1,0 +1,5 @@
+# Only index.php opens these files
+Require all denied
+<IfModule !mod_authz_core.c>
+    Deny from all
+</IfModule>

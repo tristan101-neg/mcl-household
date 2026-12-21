@@ -150,11 +150,6 @@ a { color:var(--blue); }
 #infoBox .meta td { border-bottom-color:var(--line); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
 
-/* Panel border follows the voting status: SPG = green, MFA = red, anything else = gray */
-#infoBox { transition:border-color .15s; }
-#infoBox.vs-spg { border-color:#198754; }
-#infoBox.vs-mfa { border-color:var(--red); }
-
 /* Plain fields */
 .f-g { margin-bottom:14px; text-align:left; }
 .f-g label { display:block; font-size:.82rem; color:var(--muted); margin-bottom:4px; }
@@ -216,16 +211,6 @@ a { color:var(--blue); }
 #pmBody tr[data-id] { cursor:pointer; }
 #pmBody .pm-check { width:1.2rem; height:1.2rem; cursor:pointer; margin:0; }
 .pm-you { font-size:.7rem; font-weight:700; color:var(--blue); margin-left:6px; letter-spacing:.03em; }
-
-/* While the MCL loader is showing, the modal box is see-through (logo sits on the dark backdrop) */
-#viewModal .modal-content:has(.mcl-loader),
-#receivedModal .modal-content:has(.mcl-loader),
-#membersModal .modal-content:has(.mcl-loader) { background:transparent !important; border:0 !important; box-shadow:none !important; }
-#viewModal .mcl-loader .mcl-svg,
-#receivedModal .mcl-loader .mcl-svg,
-#membersModal .mcl-loader .mcl-svg { width:190px; }
-#receivedModal .mcl-loader .mcl-track,
-#membersModal .mcl-loader .mcl-track { stroke:#fff; stroke-opacity:.35; }
 
 /* ===== Responsive ===== */
 /* Narrower side column (still sticky) */
@@ -714,12 +699,6 @@ $(document).ready(function () {
         renderedRef = p;
 
         const $acts = $('#actRow .act-btn');
-
-        // Border color by voting status (no resident / Undecided / other = gray)
-        $('#infoBox')
-            .toggleClass('vs-spg', !!p && p.voter_status === 'Y')
-            .toggleClass('vs-mfa', !!p && p.voter_status === 'N');
-
         if (!p) {
             $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text('No resident selected');
@@ -941,18 +920,17 @@ $(document).ready(function () {
         $('body').removeClass('modal-open').css({ overflow: '', 'padding-right': '' });
     });
 
-    /* MCL loader markup: the logo with the bar running around it (same as the navbar).
-       MCL_LOADER_SVG comes from navbar.php; falls back to a plain spinner. */
-    window.mclLoaderHtml = function () {
-        const svg = (typeof MCL_LOADER_SVG !== 'undefined')
-            ? MCL_LOADER_SVG
-            : '<div class="spinner-border text-light"></div>';
-        return '<div class="d-flex justify-content-center align-items-center mcl-loader" style="height:260px;background:transparent;">' + svg + '</div>';
-    };
-
     window.openInModal = function (url, modalId, contentId) {
         const $content = $(contentId);
-        $content.html(mclLoaderHtml());   // MCL logo with the loading bar
+        $content.html(`
+            <div class="d-flex justify-content-center align-items-center" style="height:260px;background:transparent;">
+                <div class="three-body">
+                    <div class="three-body__dot"></div>
+                    <div class="three-body__dot"></div>
+                    <div class="three-body__dot"></div>
+                </div>
+            </div>
+        `);
         let instance = bootstrap.Modal.getOrCreateInstance(document.getElementById(modalId));
         instance.show();
         $.ajax({

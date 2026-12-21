@@ -3,7 +3,6 @@
 
 $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 $stats = ['Households' => 0, 'Residents' => 0, 'Assistance Received' => 0];
-$pdo = null;
 try {
     require_once __DIR__ . '/includes/config.php';
     $pdo = getDB();
@@ -15,44 +14,34 @@ try {
 }
 $maxStat = max(1, ...array_values($stats));
 
-// Website content (edited in Backend → Website Content). Falls back to the built-in text if the DB is unavailable.
-require_once __DIR__ . '/includes/site_content.php';
-$site       = siteSettings($pdo);
-$highlights = siteHighlights($pdo, true, 6);   // first 6 visible posts
-$values     = siteListItems($pdo, 'value');
-$services   = siteListItems($pdo, 'service');
+// Finds assets/lip/img-N.* so the file extension doesn't matter (.jpg/.png/.webp)
+$imgFor = function ($n) {
+    $f = glob(__DIR__ . "/assets/lip/img-$n.*");
+    return $f ? 'assets/lip/' . basename($f[0]) : '';
+};
 
-/* Cong's photo (hero + small round photo).
-   The path saved in Website Content can be written for the backend folder ("../../assets/…"),
-   have wrong letter case, or point to a file that is not there — then the browser shows nothing.
-   This finds the real file and gives a path that works from this page (phones and computers),
-   with a version stamp so phones don't keep an old broken copy. */
-function heroPhoto(string $saved): string {
-    $saved = trim(str_replace('\\', '/', $saved));
-    if ($saved === '') $saved = 'assets/img/cong_noy.png';
-    if (preg_match('#^(https?:)?//#i', $saved) || strpos($saved, 'data:') === 0) return $saved;   // full web address: use as is
-    $root = __DIR__;
-    $rel  = ltrim(preg_replace('#^(\./|\.\./)+#', '', $saved), '/');                               // drop ../ and leading /
-    $file = basename($rel);
-    $try  = [$rel, 'assets/img/' . $file, 'assets/images/' . $file, 'assets/uploads/' . $file, 'uploads/' . $file,
-             'assets/img/site/' . $file, 'assets/img/cong_noy.png', 'assets/images/cong_noy.png'];
-    foreach (array_unique($try) as $t) {
-        if (is_file($root . '/' . $t)) return '/' . $t . '?v=' . filemtime($root . '/' . $t);
-        // same name with different letter case (Linux servers are case-sensitive: Cong_Noy.PNG ≠ cong_noy.png)
-        $dir = dirname($root . '/' . $t);
-        if (is_dir($dir)) {
-            foreach (scandir($dir) as $f) {
-                if (strcasecmp($f, basename($t)) === 0) {
-                    $real = ltrim(substr($dir, strlen($root)) . '/' . $f, '/');
-                    return '/' . $real . '?v=' . filemtime($root . '/' . $real);
-                }
-            }
-        }
-    }
-    error_log('landing: hero photo not found: ' . $saved);
-    return '/' . $rel;
-}
-$heroImg = heroPhoto((string)($site['hero_image'] ?? ''));
+// "In the community" highlights: [title, description, facebook link]
+// Order matches assets/lip/img-1 ... img-6
+$highlights = [
+  ['Conversion of Eastern Samar Provincial Hospital (ESPH) to tertiary hospital',
+   'Matagumpay na naaprubahan ng Committee on Health sa Kongreso ang ating panukalang batas na naglalayong gawing isang tertiary hospital ang Eastern Samar Provincial Hospital (ESPH) at tatawaging Eastern Samar Training and Regional Medical Center.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid0J43eqvgDL5EK9ogJC79jgJn9N6taxkkDUMwuiMAvKPtXZaoBwBAZAGMYFACGSzdel'],
+  ['Scholarship Grant sa ilalim ng SMART grant program ng CHED',
+   'Nais kong batiin at pasalamatan si Shyla Karylie Cabrera sa kanyang obra na ibinigay sa akin, isang 3rd-year Political Science student sa Eastern Samar State University.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid034DMHj7DUnqgTotkrMx1fLyaC5DWZgJy58388rzkeNziDgDojv1wcugjJfP7wPM2Fl'],
+  ['Maslog, Eastern Samar Medical Outreach',
+   'Katuwang and 1Life, DOH, at ang LGU Maslog, sa ika-9 na araw, dumayo tayo sa bayan ng Maslog, 352 po na ating mga kababayan doon ang nabigyan ng libreng serbisyo medical.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid0mzPyWugMYorVyvzsYSUFjKPJzPMbb6Es7MC9VfNDjMAepM9CCiBzBtiue929ngUxl'],
+  ['Balangkayan, Eastern Samar construction of seawall',
+   'Pinangunahan natin ang ginawang Groundbreaking Ceremony sa bayan ng Balangkayan, Eastern Samar para sa construction of seawall na may habang 356.317 meters at nagkakahalaga ng ₱50-Million.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid0Z3goZ1Gfn4HqyVqsscyF1P4aWdGPQrf9Mq12KhzctjczxLPhEDvD7yYkL6YoiUvHl'],
+  ['Pagbibigay Pugay sa mga Atletang Estehanon',
+   'Binigyang pugay natin ang ating mga kampeon sa EVRAA 2024, ang team ng Kidlat Este Football (Secondary Boys) at Futsal (Secondary Girls) na parehong nagmula sa Taft National Highschool. Nag host tayo ng lunch sa kanila at binigyan ng Certificate of Appreciation bilang pagkilala sa kanilang pagpupunyagi. Saludo ako sa inyong lahat!',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid02JaJAQqqd4P99v5GM8K7uCaqMqAtVt24r7C44iQrMQbCYochkL4VQ66Ny4EYYorBnl'],
+  ['Tulong Pinansyal 1300+ na mga Benepisyaryo sa Bayan ng Oras',
+   'Katuwang ang Department of Social Welfare and Development (DSWD), matagumpay po nating naipamahagi ang tulong pinansyal para sa mahigit 1300 na mga benepisyaryo sa bayan ng Oras, Eastern Samar. Ang bawat isa ay nakatanggap ng ₱3,000 halaga ng ayuda na pinondohan ng ating tanggapan.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid0fGqxVEBMty2DERz42ouTCG5NC2XtDs18yTKq6juCbMs4h3961mbGK1DYUcZcE7SKl'],
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -183,9 +172,8 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
 @media (max-width:991px) {
   .cols { grid-template-columns:1fr; gap:36px; }
   .subbar, .nav-l { display:none; }
-  .preview-hero { align-items:flex-start; }
-  .preview-hero .copy { max-width:100%; padding:72px 20px 270px; }   /* text a little lower */
-  .preview-hero img { right:4%; transform:none; height:250px; }      /* photo on the right */
+  .preview-hero .copy { max-width:100%; padding:28px 20px 220px; }
+  .preview-hero img { right:50%; transform:translateX(50%); height:200px; }
   .pat img { height:220px; }
 }
 @media (max-width:575px) { .title-block h1 { font-size:2rem; } .preview-feats { grid-template-columns:1fr; } .pat-grid { grid-template-columns:1fr; } }
@@ -246,7 +234,6 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
 .lg-page { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; height:44px; padding:0 6px; font-size:.8rem; white-space:nowrap; font-weight:500; color:var(--ink); cursor:pointer; border-right:1px solid var(--line); border-bottom:1px solid var(--line); background:#fff; transition:background .12s, color .12s; user-select:none; }
 .lg-page { border-bottom:0; }
 .lg-page:last-child { border-right:0; }
-.lg-pages-grid.single { grid-template-columns:1fr; }   /* computers: only the Household tile */
 @media (max-width:359px) {   /* very small phones: one tile per row */
   .lg-pages-grid { grid-template-columns:1fr; }
   .lg-page { border-right:0; border-bottom:1px solid var(--line); }
@@ -270,8 +257,7 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
   .topbar .btn.sm { padding:0 14px; height:38px; font-size:.82rem; }
   .title-block { padding:28px 0 20px; }
   .cols { gap:28px; padding-bottom:40px; }
-  .preview-hero .copy { padding:64px 18px 260px; }
-  .preview-hero img { right:0; }
+  .preview-hero .copy { padding:24px 18px 210px; }
   .lead { margin-bottom:28px; }
   .box-grid { grid-template-columns:1fr 1fr; gap:8px; }
   .box-grid a, .box-grid.static div { padding:12px; font-size:.8rem; }
@@ -334,7 +320,7 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
 <main class="wrap" id="top">
     <div class="title-block">
         <h1>Eastern Samar Household</h1>
-        <div class="author"><span class="av"><img src="<?= $e($heroImg) ?>" alt="Cong. Marcelino C. Libanan"></span>
+        <div class="author"><span class="av"><img src="assets/img/cong_noy.png" alt="Cong. Marcelino C. Libanan"></span>
             <a href="profile.php">Cong. Marcelino C. Libanan</a></div>
     </div>
 
@@ -344,38 +330,41 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
             <div class="preview">
                 <div class="preview-hero">
                     <div class="copy">
-                        <h2><?= $e($site['hero_heading']) ?></h2>
-                        <p><?= $e($site['hero_subtext']) ?></p>
+                        <h2>Leading with integrity and passion</h2>
+                        <p>House Minority Leader &amp; 4Ps Partylist Representative.</p>
                     </div>
-                    <img src="<?= $e($heroImg) ?>" alt="Cong. Nonoy Libanan" loading="eager">
+                    <img src="assets/img/cong_noy.png" alt="Cong. Nonoy Libanan">
                 </div>
                 <div class="preview-feats">
-                    <?php foreach ([1, 2, 3] as $n): ?>
-                    <div><i class="bi <?= $e($site["feat{$n}_icon"]) ?>"></i><strong><?= $e($site["feat{$n}_title"]) ?></strong><span><?= $e($site["feat{$n}_text"]) ?></span></div>
-                    <?php endforeach; ?>
+                    <div><i class="bi bi-file-earmark-text"></i><strong>166 Bills Authored</strong><span>Principal-authored legislation.</span></div>
+                    <div><i class="bi bi-bank"></i><strong>20 Laws Enacted</strong><span>Signed into law.</span></div>
+                    <div><i class="bi bi-buildings"></i><strong>120 Projects</strong><span>Delivered across Eastern Samar.</span></div>
                 </div>
             </div>
 
-            <p class="lead"><?= $e($site['lead_text']) ?></p>
+            <p class="lead">Eastern Samar Household is the official page of Cong. Marcelino "Nonoy" Libanan, with social services for the people of Eastern Samar and secure staff access to the household registry.</p>
 
             <div class="block" id="values">
                 <h2 class="sec">Core Values</h2>
                 <div class="box-grid static">
-                    <?php foreach ($values as $v): ?>
-                    <div><i class="bi <?= $e($v['icon']) ?>"></i><?= $e($v['label']) ?></div>
-                    <?php endforeach; ?>
+                    <div><i class="bi bi-shield-check"></i>Integrity Champion</div>
+                    <div><i class="bi bi-bank"></i>Governance Advocate</div>
+                    <div><i class="bi bi-award"></i>Public Service Exemplar</div>
+                    <div><i class="bi bi-hammer"></i>Justice Defender</div>
+                    <div><i class="bi bi-journal-text"></i>Legislative Leader</div>
+                    <div><i class="bi bi-people"></i>Community Empowerment Advocate</div>
                 </div>
             </div>
 
             <!-- ===== In the community (click a card -> opens its Facebook post) ===== -->
             <div class="block" id="gallery">
-                <h2 class="sec"><?= $e($site['gallery_heading']) ?></h2>
+                <h2 class="sec">Leading with integrity and passion</h2>
                 <div class="pat-grid">
-                    <?php foreach ($highlights as $h): ?>
-                    <a class="pat news" href="<?= $e($h['link_url'] !== '' ? $h['link_url'] : 'records.php') ?>"<?= $h['link_url'] !== '' ? ' target="_blank" rel="noopener"' : '' ?>>
-                        <img src="<?= $e($h['image_path']) ?>" alt="<?= $e($h['title']) ?>" loading="lazy">
-                        <strong><?= $e($h['title']) ?></strong>
-                        <p><?= $e($h['description']) ?></p>
+                    <?php foreach ($highlights as $i => $h): ?>
+                    <a class="pat news" href="<?= $e($h[2]) ?>" target="_blank" rel="noopener">
+                        <img src="<?= $e($imgFor($i + 1)) ?>" alt="<?= $e($h[0]) ?>" loading="lazy">
+                        <strong><?= $e($h[0]) ?></strong>
+                        <p><?= $e($h[1]) ?></p>
                         <span class="more"><i class="bi bi-arrow-right"></i></span>
                     </a>
                     <?php endforeach; ?>
@@ -386,16 +375,19 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
             <div class="block" id="services">
                 <h2 class="sec">Social Services Offered</h2>
                 <div class="box-grid">
-                    <?php foreach ($services as $sv): $ext = preg_match('#^https?://#i', $sv['link_url']); ?>
-                    <a href="<?= $e($sv['link_url'] !== '' ? $sv['link_url'] : 'services.php') ?>"<?= $ext ? ' target="_blank" rel="noopener"' : '' ?>><i class="bi <?= $e($sv['icon']) ?>"></i><?= $e($sv['label']) ?></a>
-                    <?php endforeach; ?>
+                    <a href="services.php?s=medicine"><i class="bi bi-capsule"></i>Medicine Assistance</a>
+                    <a href="services.php?s=hospital-bill"><i class="bi bi-hospital"></i>Hospital Bill Assistance</a>
+                    <a href="services.php?s=laboratory"><i class="bi bi-clipboard2-pulse"></i>Laboratory Assistance</a>
+                    <a href="services.php?s=funeral"><i class="bi bi-flower1"></i>Funeral / Burial Assistance</a>
+                    <a href="services.php?s=dialysis"><i class="bi bi-heart-pulse"></i>Chemo, Dialysis &amp; PT Assistance</a>
+                    <a href="services.php?s=indigent"><i class="bi bi-people"></i>Assistance to Indigent Patients</a>
                 </div>
             </div>
 
             <div class="block" id="office">
                 <h2 class="sec">Office Location</h2>
                 <div class="map-box">
-                    <iframe src="<?= $e($site['map_embed_url']) ?>" width="100%" height="380" style="display:block;border:0;" allowfullscreen="" loading="lazy"></iframe>
+                    <iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d4417.123!2d125.438633!3d11.615653!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3308e4575e7de243%3A0x73671d688f1d2221!2sBaybay%20Blvd%2C%20City%20of%20Borongan%2C%20Eastern%20Samar!5e0!3m2!1sen!2sph!4v1700000000000!5m2!1sen!2sph" width="100%" height="380" style="display:block;border:0;" allowfullscreen="" loading="lazy"></iframe>
                 </div>
             </div>
         </div>
@@ -418,16 +410,16 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
 
             <div class="box" id="contact">
                 <h3>Contact</h3>
-                <div class="crow"><i class="bi bi-geo-alt-fill"></i><div><strong>Main Office</strong><br><?= $e($site['contact_address']) ?></div></div>
-                <div class="crow"><i class="bi bi-telephone-fill"></i><div><strong>Phone</strong><br><?= $e($site['contact_phone']) ?></div></div>
-                <div class="crow"><i class="bi bi-envelope-fill"></i><div><strong>Email</strong><br><a href="mailto:<?= $e($site['contact_email']) ?>"><?= $e($site['contact_email']) ?></a></div></div>
+                <div class="crow"><i class="bi bi-geo-alt-fill"></i><div><strong>Main Office</strong><br>Baybay 5 Boulevard, Borongan City, Eastern Samar</div></div>
+                <div class="crow"><i class="bi bi-telephone-fill"></i><div><strong>Phone</strong><br>+63</div></div>
+                <div class="crow"><i class="bi bi-envelope-fill"></i><div><strong>Email</strong><br><a href="mailto:info@mclcares.com">info@mclcares.com</a></div></div>
             </div>
 
             <div class="box">
                 <h3>Follow</h3>
                 <ul>
-                    <?php if ($site['facebook_url'] !== ''): ?><li><a href="<?= $e($site['facebook_url']) ?>" target="_blank" rel="noopener">Facebook</a></li><?php endif; ?>
-                    <?php if ($site['youtube_url'] !== ''): ?><li><a href="<?= $e($site['youtube_url']) ?>" target="_blank" rel="noopener">YouTube</a></li><?php endif; ?>
+                    <li><a href="https://www.facebook.com/NonoyLibanan" target="_blank" rel="noopener">Facebook</a></li>
+                    <li><a href="https://www.youtube.com/@4pspartylist889" target="_blank" rel="noopener">YouTube</a></li>
                     <li><a href="https://4ps.mclcares.com/" target="_blank" rel="noopener">4ps.mclcares.com</a></li>
                 </ul>
             </div>
@@ -448,18 +440,18 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
     <div class="footer-top">
         <div class="footer-brand">
             <img src="assets/logo/mcl-cares-lg.png" alt="MCL">
-            <p><?= $e($site['footer_text']) ?></p>
+            <p>Stay informed and engaged by following our social media for updates and insights on policies that impact you. Join the conversation and be part of the movement driving positive change in our community!</p>
             <div class="footer-socials">
-                <?php if ($site['facebook_url'] !== ''): ?><a href="<?= $e($site['facebook_url']) ?>" target="_blank" rel="noopener" aria-label="Facebook"><i class="bi bi-facebook"></i></a><?php endif; ?>
-                <?php if ($site['youtube_url'] !== ''): ?><a href="<?= $e($site['youtube_url']) ?>" target="_blank" rel="noopener" aria-label="YouTube"><i class="bi bi-youtube"></i></a><?php endif; ?>
+                <a href="https://www.facebook.com/NonoyLibanan" target="_blank" rel="noopener" aria-label="Facebook"><i class="bi bi-facebook"></i></a>
+                <a href="https://www.youtube.com/@4pspartylist889" target="_blank" rel="noopener" aria-label="YouTube"><i class="bi bi-youtube"></i></a>
             </div>
         </div>
 
         <div class="footer-contact">
             <h6>Contact us</h6>
-            <p><?= $e($site['contact_address']) ?><br>Philippines</p>
-            <p><strong>Phone:</strong> <?= $e($site['contact_phone']) ?></p>
-            <p><strong>Email:</strong> <a href="mailto:<?= $e($site['contact_email']) ?>"><?= $e($site['contact_email']) ?></a></p>
+            <p>Baybay 5 Boulevard,<br>Borongan City, Eastern Samar<br>Philippines</p>
+            <p><strong>Phone:</strong> +63</p>
+            <p><strong>Email:</strong> <a href="mailto:info@mclcares.com">info@mclcares.com</a></p>
         </div>
     </div>
 
@@ -504,7 +496,7 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
                         <span class="lg-pages-label" id="lgPagesLabel">Open after login</span>
                         <div class="lg-pages-grid">
                             <label class="lg-page"><input type="radio" name="go_page" value="household" checked><i class="bi bi-house-door"></i>Household</label>
-                            <label class="lg-page" id="goPageMcl"><input type="radio" name="go_page" value="mcl"><i class="bi bi-person-vcard"></i>MCL</label>
+                            <label class="lg-page"><input type="radio" name="go_page" value="mcl"><i class="bi bi-person-vcard"></i>MCL</label>
                         </div>
                     </div>
                 </div>
@@ -592,19 +584,6 @@ var LOGIN_PAGES = {
     household: IS_MOBILE ? '/household_apk/' : '/backend/pages/index.php',
     mcl:       '/mcl_scanner/index.php'    // MCL Cares scanner (MCL data)
 };
-
-// MCL is for phones only. On tablets, iPads, laptops and desktops there is
-// nothing to choose, so the whole "Open after login" section is hidden and
-// login always goes to Household (a saved MCL choice on this device is ignored).
-if (!IS_MOBILE) {
-    delete LOGIN_PAGES.mcl;
-    var mclTile = document.getElementById('goPageMcl');
-    if (mclTile) mclTile.remove();
-    var pagesBox = document.querySelector('.lg-pages');
-    if (pagesBox) pagesBox.style.display = 'none';
-    var hh = document.querySelector('input[name="go_page"][value="household"]');
-    if (hh) hh.checked = true;
-}
 var GO_KEY = 'loginGoPage';
 (function () {
     var saved = null;

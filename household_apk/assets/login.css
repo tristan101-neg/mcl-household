@@ -1,0 +1,63 @@
+/* Household app — sign-in page */
+*, *::before, *::after { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+:root { --ink:#1e1e1e; --muted:#6b6a66; --line:#dcdcde; --blue:#2631fd; --blue-h:#1a23c9; --red:#f11616; --panel:#f6f7f7;
+        --font:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif;
+        --safe-top:env(safe-area-inset-top,0px); --safe-bot:env(safe-area-inset-bottom,0px); }
+html, body { height:100%; }
+body { font-family:var(--font); color:var(--ink); background:var(--panel); -webkit-font-smoothing:antialiased;
+       overscroll-behavior:none; -webkit-user-select:none; user-select:none; }
+input { -webkit-user-select:text; user-select:text; }
+
+.app { min-height:100%; display:flex; flex-direction:column; }
+
+/* Red top with the logo */
+.app-top { background:var(--red); color:#fff; padding:calc(28px + var(--safe-top)) 20px 64px; text-align:center; }
+.app-top img { height:84px; width:auto; display:block; margin:0 auto 12px;
+               filter:drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff); }
+.app-top h1 { font-size:1.25rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; line-height:1.1; }
+.app-top p { font-size:.8rem; opacity:.85; margin-top:4px; }
+
+/* Card */
+.card { flex:none; margin:-40px 16px 0; background:#fff; border:1px solid var(--line); display:flex; flex-direction:column; max-width:440px; width:calc(100% - 32px); align-self:center; }
+.card-h { height:52px; padding:0 20px; display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--line);
+          font-weight:700; font-size:.95rem; letter-spacing:.03em; text-transform:uppercase; }
+.card-h i { color:var(--blue); }
+.card-b { padding:18px 20px 8px; }
+
+.note { display:flex; gap:8px; align-items:flex-start; padding:10px 12px; margin-bottom:14px; font-size:.82rem; line-height:1.4; border:1px solid #b6d4fe; background:#eef4ff; color:#0c1a55; }
+.note.bad { border-color:#f5c2c7; background:#fdecee; color:#842029; }
+.note[hidden] { display:none; }
+
+.fg { margin-bottom:14px; }
+.fg label { display:block; font-size:.72rem; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+.fg:focus-within label { color:var(--blue); }
+.fw { position:relative; }
+/* 16px text: phones don't zoom in when the field is tapped */
+.fw input { width:100%; height:48px; padding:0 14px; border:1px solid var(--line); border-radius:0; font:16px var(--font); color:var(--ink); background:#fff; outline:none; -webkit-appearance:none; appearance:none; }
+.fw input:focus { border-color:var(--blue); }
+.fw .eye { position:absolute; right:0; top:0; width:48px; height:48px; border:0; background:none; color:var(--muted); font-size:1.1rem; cursor:pointer; }
+#password { padding-right:50px; }
+.fg.err input { border-color:var(--red); }
+.fg.err label { color:var(--red); }
+.fg .msg { display:none; margin-top:6px; font-size:.78rem; color:var(--red); }
+.fg.err .msg:not(:empty) { display:block; }
+
+.chk { display:flex; align-items:center; gap:10px; font-size:.85rem; margin:4px 0 6px; cursor:pointer; min-height:40px; }
+.chk input { width:20px; height:20px; accent-color:var(--blue); }
+
+.card-f { padding:14px 20px calc(16px + var(--safe-bot)); border-top:1px solid var(--line); margin-top:auto; }
+.btn { width:100%; height:50px; border:1px solid var(--blue); background:var(--blue); color:#fff; border-radius:2px; font:600 .95rem var(--font);
+       display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
+.btn:active { background:var(--blue-h); }
+.btn:disabled { opacity:.85; }
+.btn.ok { background:#16a34a; border-color:#16a34a; }
+.spin { width:20px; height:20px; border:2px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%; animation:sp .7s linear infinite; }
+@keyframes sp { to { transform:rotate(360deg); } }
+
+.foot { margin-top:auto; text-align:center; font-size:.7rem; color:var(--muted); padding:16px 16px calc(16px + var(--safe-bot)); }
+
+/* No connection bar */
+.offline { position:fixed; left:0; right:0; bottom:0; z-index:50; padding:10px 16px calc(10px + var(--safe-bot)); background:#1e1e1e; color:#fff; font-size:.82rem; display:flex; gap:8px; align-items:center; justify-content:center; transform:translateY(100%); transition:transform .2s; }
+.offline.on { transform:none; }
+
+@media (min-height:760px) { .app-top { padding-top:calc(48px + var(--safe-top)); padding-bottom:80px; } }

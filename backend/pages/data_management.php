@@ -2,52 +2,6 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-
-/* ────────────────────────────────
-   ORDER OF ASSISTANCE / ASSISTANCE TYPE (AJAX, admin only)
-   GET  ?order_api=programs|types            → { ok, ids: [top … bottom] }
-   POST ?order_api=programs|types  ids=3,1,2 → saves sort_order 1, 2, 3 …
-   Answered before header.php, so the reply is clean JSON.
-──────────────────────────────── */
-if (isset($_GET['order_api'])) {
-    require_once __DIR__ . '/../../includes/config.php';
-    while (ob_get_level() > 0) ob_end_clean();
-    header('Content-Type: application/json');
-    header('Cache-Control: no-store');
-    $out = function (array $a, int $code = 200) { http_response_code($code); echo json_encode($a); exit; };
-
-    if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') $out(['ok' => false, 'msg' => 'Admins only.'], 403);
-    $table = ['programs' => 'programs', 'types' => 'assistance_types'][$_GET['order_api']] ?? null;
-    if (!$table) $out(['ok' => false, 'msg' => 'Unknown list.'], 400);
-
-    $db = getDB();
-    try { $db->query("SELECT sort_order FROM `$table` LIMIT 1"); }
-    catch (Throwable $e) {
-        try { $db->exec("ALTER TABLE `$table` ADD COLUMN sort_order INT NOT NULL DEFAULT 0"); }
-        catch (Throwable $e2) { error_log("order_api $table: " . $e2->getMessage()); $out(['ok' => false, 'msg' => 'The order cannot be saved for this list.'], 500); }
-    }
-
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        if (empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], (string)($_POST['csrf_token'] ?? ''))) $out(['ok' => false, 'msg' => 'Your session expired. Reload the page.'], 403);
-        $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? ''))))));
-        if (!$ids) $out(['ok' => false, 'msg' => 'Nothing to reorder.'], 400);
-        try {
-            $db->beginTransaction();
-            $st = $db->prepare("UPDATE `$table` SET sort_order = ? WHERE id = ?");
-            foreach ($ids as $i => $id) $st->execute([$i + 1, $id]);
-            $db->commit();
-            $out(['ok' => true]);
-        } catch (Throwable $e) {
-            if ($db->inTransaction()) $db->rollBack();
-            error_log("order_api $table save: " . $e->getMessage());
-            $out(['ok' => false, 'msg' => 'Could not save the order. Please try again.'], 500);
-        }
-    }
-    // 0 = not placed yet (new ones) → first, newest on top (same as the list shows them)
-    $ids = $db->query("SELECT id FROM `$table` ORDER BY sort_order ASC, id DESC")->fetchAll(PDO::FETCH_COLUMN);
-    $out(['ok' => true, 'ids' => array_map('intval', $ids)]);
-}
-
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/config.php';
 require_once __DIR__ . '/../../includes/lists.php';
@@ -476,21 +430,33 @@ body { background: #f6f7fb; font-size: .92rem; line-height: 1.6; color: var(--in
 .swal2-container { z-index: 99999 !important; }
 .swal2-actions { border-top: none; justify-content: center; }
 
-/* ── Dashboard tabs (underline style; the line stops at the content edges) ── */
-.dash-tabs { background: #fff; position: sticky; top: 0; z-index: 1020; padding-top: 18px; }
-#dashTabNav { border-bottom: 1px solid #dcdcde; gap: 4px; flex-wrap: nowrap; align-items: flex-end; }
-/* Each tab item is a flex box (no inline baseline gap under the button),
-   pulled down 1px so the blue underline lies exactly on the grey line */
-#dashTabNav > li { display: flex; margin-bottom: -1px; }
-.dash-tabs .nav-link {
-    display: flex; align-items: center; gap: 8px;
-    border: 0; border-bottom: 1px solid transparent; margin: 0;   /* 1px = same as the grey line */
-    border-radius: 0; background: transparent;
-    color: #6b6a66; font-weight: 600; font-size: .9rem; padding: 12px 16px;
-    white-space: nowrap; transition: color .15s, border-color .15s;
+/* ── Dashboard tabs + Lists picker: joined bordered buttons (segmented bar), active = solid blue ── */
+.dash-tabs { background: #fff; position: sticky; top: 0; z-index: 1020; padding: 18px 0 12px; }
+#dashTabNav { border: 0; gap: 0; flex-wrap: nowrap; align-items: stretch; }
+#dashTabNav > li { display: flex; margin: 0; }
+#dashTabNav > li + li { margin-left: -1px; }   /* neighbours share one border line */
+.dash-tabs .nav-link,
+.ls-pill {
+    position: relative; display: inline-flex; align-items: center; gap: 8px;
+    height: 44px; padding: 0 18px; margin: 0;
+    border: 1px solid #dcdcde; border-radius: 0; background: #fafafa;
+    color: #1e1e1e; font-weight: 600; font-size: .85rem; line-height: 1;
+    white-space: nowrap; cursor: pointer; box-shadow: none; outline: none;
+    transition: background .15s, color .15s, border-color .15s;
 }
-.dash-tabs .nav-link:hover:not(.active) { color: #1e1e1e; }
-.dash-tabs .nav-link.active { color: #2631fd; border-bottom-color: #2631fd; background: transparent; }
+.dash-tabs .nav-link:hover:not(.active),
+.ls-pill:hover:not(.active) { background: #fff; color: #2631fd; z-index: 1; }
+.dash-tabs .nav-link.active,
+.ls-pill.active { background: #2631fd; border-color: #2631fd; color: #fff; z-index: 2; }
+.dash-tabs .nav-link:focus-visible,
+.ls-pill:focus-visible { outline: 2px solid #1e1e1e; outline-offset: -2px; z-index: 3; }
+.dash-tabs .nav-link.active .tab-count { background: rgba(255,255,255,.22); color: #fff; }
+
+/* Lists tab picker */
+#lsPills { display: flex; gap: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#lsPills::-webkit-scrollbar { display: none; }
+#lsPills .ls-pill { flex: none; }
+#lsPills .ls-pill + .ls-pill { margin-left: -1px; }
 
 /* Count pill next to a tab label */
 /* Count: number centered in a circle (stretches into a pill only for 3+ digits) */
@@ -686,14 +652,6 @@ table.dataTable td, table.dataTable th { vertical-align: middle !important; text
     border-color:#1a23c9 !important;
     color:#fff !important;
 }
-
-/* ── Assistance / Assistance Type: move up / down ── */
-#tab-assistance .asst-btn.move, #tab-assistance-type .asst-btn.move { color: #1e1e1e; }
-#tab-assistance .asst-btn.move:hover:not(:disabled), #tab-assistance-type .asst-btn.move:hover:not(:disabled) { background: #f6f7f7; color: #2631fd; }
-#tab-assistance .asst-item.moved, #tab-assistance-type .asst-item.moved { animation: dmMoved .6s ease-out; }
-@keyframes dmMoved { 0% { background: #eef0ff; border-color: #2631fd; } 100% { background: #fff; } }
-.dm-order { margin-left: 6px; font-weight: 600; }
-.dm-order.ok { color: #198754; } .dm-order.bad { color: #f11616; }
 
 @media (max-width:991px) {
     .acct-grid { grid-template-columns: 1fr; }
@@ -1077,7 +1035,7 @@ table.dataTable td, table.dataTable th { vertical-align: middle !important; text
 <div class="wrap py-4">
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div class="d-flex flex-wrap gap-2" id="lsPills"></div>
+        <div id="lsPills"></div>
     </div>
 
     <div class="table-wrapper">
@@ -1103,14 +1061,14 @@ table.dataTable td, table.dataTable th { vertical-align: middle !important; text
 <div class="tab-pane fade" id="tab-assistance" role="tabpanel">
 <div class="wrap py-4">
     <div class="table-wrapper p-3" id="assistanceHost"
-         data-src="/backend/pages/assistance.php" data-order="programs"></div>
+         data-src="/backend/pages/assistance.php"></div>
 </div>
 </div><!-- /#tab-assistance -->
 
 <div class="tab-pane fade" id="tab-assistance-type" role="tabpanel">
 <div class="wrap py-4">
     <div class="table-wrapper p-3" id="assistanceTypeHost"
-         data-src="/backend/assistance/assistance_type.php" data-order="types"></div>
+         data-src="/backend/assistance/assistance_type.php"></div>
 </div>
 </div><!-- /#tab-assistance-type -->
 
@@ -1905,7 +1863,7 @@ $(document).ready(function () {
         Object.keys(META).forEach(function (k) {
             var b = document.createElement('button');
             b.type = 'button';
-            b.className = 'btn btn-sm ' + (k === cur ? 'btn-primary' : 'btn-outline-primary');
+            b.className = 'ls-pill' + (k === cur ? ' active' : '');
             b.textContent = META[k].label;
             b.addEventListener('click', function () { cur = k; render(); });
             pills.appendChild(b);
@@ -2005,7 +1963,6 @@ $(document).ready(function () {
             }).done(function (html) {
                 loaded = true;
                 $(host).html(html);
-                addMoving(host, host.dataset.order);
             }).fail(function (xhr) {
                 loaded = false;   // try again next time the tab opens
                 host.innerHTML =
@@ -2017,115 +1974,6 @@ $(document).ready(function () {
         }
 
         btn.addEventListener('shown.bs.tab', function () { if (!loaded) load(); });
-    }
-
-    /* ── Move up / down for Assistance and Assistance Type ──
-       The rows come from the fragment; the arrows, the saved order and the
-       save request live here (?order_api=…), so the fragments stay as they are. */
-    var ORDER_CSRF = <?= json_encode($_SESSION['csrf_token']) ?>;
-    var ARROWS = '<button type="button" class="asst-btn move" data-act="up" title="Move up" aria-label="Move up"><i class="bi bi-arrow-up"></i></button>' +
-                 '<button type="button" class="asst-btn move" data-act="down" title="Move down" aria-label="Move down"><i class="bi bi-arrow-down"></i></button>';
-
-    function addMoving(host, which) {
-        var list = host.querySelector('.asst-list');
-        if (!list || !which) return;
-        if (host.querySelector('[data-act="up"]')) return;   // the fragment already has its own arrows
-        var search = host.querySelector('input[type="text"]:not(.asst-input)');
-        var hint = host.querySelector('.asst-hint');
-        var note = document.createElement('span');
-        note.className = 'dm-order';
-        if (hint) {
-            hint.insertAdjacentHTML('beforeend', ' <i class="bi bi-arrow-up"></i><i class="bi bi-arrow-down"></i> moves an item; the order is saved automatically.');
-            hint.appendChild(note);
-        }
-        function say(t, cls) { note.textContent = t ? ' ' + t : ''; note.className = 'dm-order' + (cls ? ' ' + cls : ''); }
-
-        var rows = function () { return Array.prototype.slice.call(list.querySelectorAll('.asst-item:not(.is-new)')); };
-        function searching() { return !!(search && search.value.trim()); }
-        // Fragment's own numbering runs on its search input
-        function renumber() { if (search) search.dispatchEvent(new Event('input', { bubbles: true })); }
-
-        function addArrows() {
-            rows().forEach(function (it) {
-                if (it.querySelector('[data-act="up"]')) return;
-                var save = it.querySelector('[data-act="save"]');
-                if (save) save.insertAdjacentHTML('beforebegin', ARROWS);
-            });
-            buttons();
-        }
-        function buttons() {
-            var r = rows(), s = searching();
-            r.forEach(function (it, i) {
-                var up = it.querySelector('[data-act="up"]'), dn = it.querySelector('[data-act="down"]');
-                if (up) { up.disabled = s || i === 0;            up.title = s ? 'Clear the search to move' : 'Move up'; }
-                if (dn) { dn.disabled = s || i === r.length - 1; dn.title = s ? 'Clear the search to move' : 'Move down'; }
-            });
-        }
-
-        // Show the saved order (the fragment lists newest first)
-        $.getJSON(location.pathname, { order_api: which, _: Date.now() }).done(function (d) {
-            if (!d || !d.ok || !d.ids) return;
-            d.ids.forEach(function (id) {
-                var el = list.querySelector('.asst-item[data-id="' + id + '"]');
-                if (el) list.appendChild(el);
-            });
-            renumber(); buttons();
-        });
-        addArrows();
-
-        // New rows saved by the fragment get arrows too; deleted rows update the ends
-        new MutationObserver(function () { addArrows(); }).observe(list, { childList: true, subtree: true });
-        if (search) search.addEventListener('input', buttons);
-
-        var t = null, seq = 0;
-        function save() {
-            clearTimeout(t);
-            say('Saving order…');
-            t = setTimeout(function () {
-                var my = ++seq;
-                var ids = rows().map(function (it) { return it.dataset.id; }).filter(function (id) { return /^\d+$/.test(id); });
-                $.ajax({ url: location.pathname + '?order_api=' + encodeURIComponent(which), type: 'POST', dataType: 'json',
-                         data: { ids: ids.join(','), csrf_token: ORDER_CSRF } })
-                    .done(function (d) {
-                        if (my !== seq) return;
-                        if (!d || !d.ok) { say('Order not saved.', 'bad'); Swal.fire({ icon: 'error', title: 'Order not saved', text: (d && d.msg) || 'Please try again.' }); return; }
-                        say('Order saved.', 'ok');
-                        setTimeout(function () { if (my === seq) say(''); }, 2000);
-                    })
-                    .fail(function (xhr) {
-                        if (my !== seq) return;
-                        say('Order not saved.', 'bad');
-                        var msg = xhr.responseJSON && xhr.responseJSON.msg;
-                        Swal.fire({ icon: 'error', spImage: msg ? 'error-failed' : 'error-network', title: 'Order not saved', text: msg || 'Could not reach the server. Please try again.' });
-                    });
-            }, 500);
-        }
-
-        function move(it, dir) {
-            if (searching()) return;
-            var r = rows(), i = r.indexOf(it), j = i + dir;
-            if (i < 0 || j < 0 || j >= r.length) return;
-            if (dir < 0) list.insertBefore(it, r[j]); else list.insertBefore(r[j], it);
-            it.classList.remove('moved'); void it.offsetWidth; it.classList.add('moved');
-            renumber(); buttons();
-            if (it.scrollIntoView) it.scrollIntoView({ block: 'nearest' });
-            save();
-        }
-        host.addEventListener('click', function (e) {
-            var b = e.target.closest('[data-act="up"],[data-act="down"]');
-            if (!b || b.disabled) return;
-            move(b.closest('.asst-item'), b.dataset.act === 'up' ? -1 : 1);
-            if (!b.disabled) b.focus();
-        });
-        // Alt + ↑ / ↓ while editing a name
-        host.addEventListener('keydown', function (e) {
-            if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-            var it = e.target.closest('.asst-item');
-            if (!it || it.classList.contains('is-new')) return;
-            e.preventDefault();
-            move(it, e.key === 'ArrowUp' ? -1 : 1);
-            e.target.focus();
-        });
     }
 
     wire('tab-btn-assistance',      'assistanceHost');

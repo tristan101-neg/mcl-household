@@ -3,17 +3,38 @@
 
 $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 
-// Website content (edited in Backend → Website Content). Falls back to the built-in content if the DB is unavailable.
-$pdo = null;
-try {
-    require_once __DIR__ . '/includes/config.php';
-    $pdo = getDB();
-} catch (Throwable $ex) {
-    // error_log($ex->getMessage());
-}
-require_once __DIR__ . '/includes/site_content.php';
-$site  = siteSettings($pdo);
-$items = siteHighlights($pdo);   // all visible posts, in the order set by the admin
+// Finds assets/lip/img-N.* so the file extension doesn't matter (.jpg/.png/.webp)
+$imgFor = function ($n) {
+    $f = glob(__DIR__ . "/assets/lip/img-$n.*");
+    return $f ? 'assets/lip/' . basename($f[0]) : '';
+};
+
+// 1) Highlights (same as index.php): [title, description, facebook link]
+//    Order matches assets/lip/img-1 ... img-6. Click a card -> opens the Facebook post.
+$highlights = [
+  ['Conversion of Eastern Samar Provincial Hospital (ESPH) to tertiary hospital',
+   'Matagumpay na naaprubahan ng Committee on Health sa Kongreso ang ating panukalang batas na naglalayong gawing isang tertiary hospital ang Eastern Samar Provincial Hospital (ESPH) at tatawaging Eastern Samar Training and Regional Medical Center.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid0J43eqvgDL5EK9ogJC79jgJn9N6taxkkDUMwuiMAvKPtXZaoBwBAZAGMYFACGSzdel'],
+  ['Scholarship Grant sa ilalim ng SMART grant program ng CHED',
+   'Nais kong batiin at pasalamatan si Shyla Karylie Cabrera sa kanyang obra na ibinigay sa akin, isang 3rd-year Political Science student sa Eastern Samar State University.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid034DMHj7DUnqgTotkrMx1fLyaC5DWZgJy58388rzkeNziDgDojv1wcugjJfP7wPM2Fl'],
+  ['Maslog, Eastern Samar Medical Outreach',
+   'Katuwang and 1Life, DOH, at ang LGU Maslog, sa ika-9 na araw, dumayo tayo sa bayan ng Maslog, 352 po na ating mga kababayan doon ang nabigyan ng libreng serbisyo medical.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid0mzPyWugMYorVyvzsYSUFjKPJzPMbb6Es7MC9VfNDjMAepM9CCiBzBtiue929ngUxl'],
+  ['Balangkayan, Eastern Samar construction of seawall',
+   'Pinangunahan natin ang ginawang Groundbreaking Ceremony sa bayan ng Balangkayan, Eastern Samar para sa construction of seawall na may habang 356.317 meters at nagkakahalaga ng ₱50-Million.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid0Z3goZ1Gfn4HqyVqsscyF1P4aWdGPQrf9Mq12KhzctjczxLPhEDvD7yYkL6YoiUvHl'],
+  ['Pagbibigay Pugay sa mga Atletang Estehanon',
+   'Binigyang pugay natin ang ating mga kampeon sa EVRAA 2024, ang team ng Kidlat Este Football (Secondary Boys) at Futsal (Secondary Girls) na parehong nagmula sa Taft National Highschool. Nag host tayo ng lunch sa kanila at binigyan ng Certificate of Appreciation bilang pagkilala sa kanilang pagpupunyagi. Saludo ako sa inyong lahat!',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid02JaJAQqqd4P99v5GM8K7uCaqMqAtVt24r7C44iQrMQbCYochkL4VQ66Ny4EYYorBnl'],
+  ['Tulong Pinansyal 1300+ na mga Benepisyaryo sa Bayan ng Oras',
+   'Katuwang ang Department of Social Welfare and Development (DSWD), matagumpay po nating naipamahagi ang tulong pinansyal para sa mahigit 1300 na mga benepisyaryo sa bayan ng Oras, Eastern Samar. Ang bawat isa ay nakatanggap ng ₱3,000 halaga ng ayuda na pinondohan ng ating tanggapan.',
+   'https://www.facebook.com/NonoyLibanan/posts/pfbid0fGqxVEBMty2DERz42ouTCG5NC2XtDs18yTKq6juCbMs4h3961mbGK1DYUcZcE7SKl'],
+];
+
+// Highlights only
+$items = [];
+foreach ($highlights as $i => $h) { $items[] = ['news', [$imgFor($i + 1), $h[0], $h[1], $h[2]]]; }
 
 $perPage = 12;
 $page    = max(1, (int)($_GET['page'] ?? 1));
@@ -147,23 +168,15 @@ a.rec.news { display:flex; flex-direction:column; color:inherit; text-decoration
     <?php else: ?>
     <div class="grid">
         <?php foreach ($slice as $item): ?>
-            <?php $hasLink = $item['link_url'] !== ''; ?>
-            <a class="rec news" href="<?= $e($hasLink ? $item['link_url'] : '#') ?>"<?= $hasLink ? ' target="_blank" rel="noopener"' : '' ?>>
-                <img src="<?= $e($item['image_path']) ?>" alt="<?= $e($item['title']) ?>" loading="lazy">
-                <strong><?= $e($item['title']) ?></strong>
-                <p><?= $e($item['description']) ?></p>
+            <?php $n = $item[1]; ?>
+            <a class="rec news" href="<?= $e($n[3]) ?>" target="_blank" rel="noopener">
+                <img src="<?= $e($n[0]) ?>" alt="<?= $e($n[1]) ?>" loading="lazy">
+                <strong><?= $e($n[1]) ?></strong>
+                <p><?= $e($n[2]) ?></p>
                 <span class="more"><i class="bi bi-arrow-right"></i></span>
             </a>
         <?php endforeach; ?>
     </div>
-
-    <?php if ($pages > 1): ?>
-    <nav class="pager" aria-label="Pages">
-        <a class="<?= $page <= 1 ? 'off' : '' ?>" href="records.php?page=<?= $page - 1 ?>">&larr; Newer</a>
-        <span>Page <?= $page ?> of <?= $pages ?></span>
-        <a class="<?= $page >= $pages ? 'off' : '' ?>" href="records.php?page=<?= $page + 1 ?>">Older &rarr;</a>
-    </nav>
-    <?php endif; ?>
     <?php endif; ?>
 </main>
 
@@ -175,18 +188,18 @@ a.rec.news { display:flex; flex-direction:column; color:inherit; text-decoration
     <div class="footer-top">
         <div class="footer-brand">
             <img src="assets/logo/mcl-cares-lg.png" alt="MCL">
-            <p><?= $e($site['footer_text']) ?></p>
+            <p>Stay informed and engaged by following our social media for updates and insights on policies that impact you. Join the conversation and be part of the movement driving positive change in our community!</p>
             <div class="footer-socials">
-                <?php if ($site['facebook_url'] !== ''): ?><a href="<?= $e($site['facebook_url']) ?>" target="_blank" rel="noopener" aria-label="Facebook"><i class="bi bi-facebook"></i></a><?php endif; ?>
-                <?php if ($site['youtube_url'] !== ''): ?><a href="<?= $e($site['youtube_url']) ?>" target="_blank" rel="noopener" aria-label="YouTube"><i class="bi bi-youtube"></i></a><?php endif; ?>
+                <a href="https://www.facebook.com/NonoyLibanan" target="_blank" rel="noopener" aria-label="Facebook"><i class="bi bi-facebook"></i></a>
+                <a href="https://www.youtube.com/@4pspartylist889" target="_blank" rel="noopener" aria-label="YouTube"><i class="bi bi-youtube"></i></a>
             </div>
         </div>
 
         <div class="footer-contact">
             <h6>Contact us</h6>
-            <p><?= $e($site['contact_address']) ?><br>Philippines</p>
-            <p><strong>Phone:</strong> <?= $e($site['contact_phone']) ?></p>
-            <p><strong>Email:</strong> <a href="mailto:<?= $e($site['contact_email']) ?>"><?= $e($site['contact_email']) ?></a></p>
+            <p>Baybay 5 Boulevard,<br>Borongan City, Eastern Samar<br>Philippines</p>
+            <p><strong>Phone:</strong> +63</p>
+            <p><strong>Email:</strong> <a href="mailto:info@mclcares.com">info@mclcares.com</a></p>
         </div>
     </div>
 

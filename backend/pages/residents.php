@@ -248,7 +248,6 @@ a { color:var(--blue); }
 .pick-item:hover, .pick-item:focus-visible { background:#f6f7ff; color:var(--blue); outline:none; }
 .pick-item .lead-ic { font-size:1.3rem; color:var(--blue); flex:none; }
 .pick-item small { display:block; font-weight:400; color:var(--muted); font-size:.78rem; line-height:1.3; }
-.pick-item .go-ic { margin-left:auto; color:var(--muted); flex:none; }
 
 /* QR codes popup */
 .qr-pop-grid { display:grid; grid-template-columns:1fr 1fr; }
@@ -1396,12 +1395,10 @@ $(document).ready(function () {
                     '<button type="button" class="pick-item" data-pick="qr">' +
                         '<i class="bi bi-qr-code lead-ic"></i>' +
                         '<span>QR Codes<small>ID QR and Person QR</small></span>' +
-                        '<i class="bi bi-chevron-right go-ic"></i>' +
                     '</button>' +
                     '<button type="button" class="pick-item" data-pick="form">' +
                         '<i class="bi bi-person-vcard lead-ic"></i>' +
                         '<span>' + (has ? 'Edit ID' : 'Add ID') + '<small>ID type and ID number</small></span>' +
-                        '<i class="bi bi-chevron-right go-ic"></i>' +
                     '</button>' +
                 '</div>',
             showConfirmButton: false,

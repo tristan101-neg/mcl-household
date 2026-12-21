@@ -1,0 +1,15 @@
+{
+  "name": "Ledger — Project Financial Monitor",
+  "short_name": "Ledger",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F1F4F9",
+  "theme_color": "#0B2A4A",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
