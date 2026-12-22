@@ -74,10 +74,26 @@ if (isset($_GET['fields']) || isset($_GET['saveall'])) {
             }
             $set[] = mcl_q($col) . ' = ?'; $args[] = $store; $labels[] = $d['label'];
         }
-        // Birthday changed and Age not edited by hand → keep Age in step
+        // Birthday changed → keep Age in step (Age itself is not in the form)
         $ageCol = mcl_pick($cols, ['age']);
-        if ($bdChanged && $ageCol && !array_key_exists($ageCol, $in) && isset($byCol[$ageCol])) {
+        if ($bdChanged && $ageCol && !isset($byCol[$ageCol]) && !mcl_isGenerated($db, $ageCol)) {
             $set[] = mcl_q($ageCol) . ' = ?'; $args[] = (new DateTime($bdChanged))->diff(new DateTime('today'))->y;
+        }
+        // A name part changed → rebuild the full name (LAST, FIRST MIDDLE EXT), which search and the lists use
+        $fullCol = mcl_pick($cols, ['fullname', 'full_name', 'name']);
+        if ($fullCol && !isset($byCol[$fullCol]) && !mcl_isGenerated($db, $fullCol)) {
+            $part = []; $nameChanged = false;
+            foreach (['Last Name', 'First Name', 'Middle Name', 'Name Ext'] as $lb) {
+                $col = mcl_pick($cols, MCL_FORM[$lb]);
+                $part[$lb] = $col === null ? '' : trim((string)($row[$col] ?? ''));
+                if ($col !== null && in_array($lb, $labels, true)) { $part[$lb] = trim((string)$in[$col]); $nameChanged = true; }
+            }
+            if ($nameChanged) {
+                if ($part['Last Name'] === '' || $part['First Name'] === '')
+                    mcl_out(['ok' => false, 'msg' => 'Please fill in both the first name and the last name.'], 400);
+                $set[] = mcl_q($fullCol) . ' = ?';
+                $args[] = trim(preg_replace('/\s+/', ' ', $part['Last Name'] . ', ' . $part['First Name'] . ' ' . $part['Middle Name'] . ' ' . $part['Name Ext']));
+            }
         }
         if (!$set) mcl_out(['ok' => true, 'changed' => [], 'msg' => 'No changes.']);
 

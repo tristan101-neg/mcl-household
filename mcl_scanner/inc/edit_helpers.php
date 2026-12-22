@@ -1,22 +1,63 @@
 <?php
 defined('MCL_APP') || exit;   // part of mcl_scanner/index.php — not opened on its own
 /* ══ EDIT ALL INFO ════════════════════════════════════════════════════
-   GET  ?fields=1&pid=<id>   → every editable column of the record, with its value and kind
+   GET  ?fields=1&pid=<id>   → the fields in MCL_FORM of the record, with their value and kind
    POST ?saveall=1  pid, f={"col":"value",…}  → saves only the columns that changed
    Encoder / admin only. Key, audit and password-like columns are never shown or saved;
    the photo goes through ?save=1 (same rules as before). */
+const MCL_DEATH_CANDS = ['date_of_death', 'death_date', 'deathdate', 'date_died', 'dod'];
+// The Edit info form: only these fields, in this order.
+// label => possible column names (the first one that exists in the table is used)
+const MCL_FORM = [
+    'First Name'       => ['first_name', 'firstname'],
+    'Middle Name'      => ['middle_name', 'middlename'],
+    'Last Name'        => ['last_name', 'lastname', 'surname'],
+    'Name Ext'         => ['ext', 'name_ext', 'suffix', 'extension'],
+    'Gender'           => ['gender', 'sex'],
+    'Street'           => ['street', 'street_name', 'street_address', 'house_street', 'purok_street', 'address'],
+    'Barangay'         => ['barangay', 'brgy'],
+    'Municipality'     => ['municipality', 'city_municipality', 'city', 'town'],
+    'Precinct Number'  => ['precinct_num', 'precinct_no', 'precinct', 'precinct_number', 'clustered_precinct'],
+    'Marital Status'   => ['marital_status', 'civil_status', 'civil'],
+    'Birthdate'        => MCL_BD_CANDS,
+    'Cellphone Number' => ['cellphone_num', 'cellphone_no', 'cellphone_number', 'cellphone', 'contact_no', 'contact_number', 'contact', 'mobile', 'mobile_no', 'phone'],
+    'Email'            => ['email', 'email_address', 'email_add'],
+    'Voting Status'    => ['voting_status'],
+    'Remarks'          => MCL_RM_CANDS,
+    'Date of Death'    => MCL_DEATH_CANDS,
+    'Is ID Printed'    => ['is_id_printed', 'id_printed', 'is_printed', 'printed'],
+    'Temp CV'          => ['temp_cv'],
+    'Occupation'       => ['occupation', 'job', 'work'],
+];
+// Columns the database fills in by itself (they can't be saved)
+function mcl_isGenerated(PDO $db, string $col): bool {
+    static $gen = null;
+    if ($gen === null) {
+        $gen = [];
+        foreach ($db->query('SHOW COLUMNS FROM ' . mcl_q(MCL_TABLE)) as $c)
+            if (preg_match('/GENERATED|VIRTUAL|PERSISTENT/i', (string)$c['Extra']) && stripos((string)$c['Extra'], 'DEFAULT_GENERATED') === false) $gen[strtolower($c['Field'])] = true;
+    }
+    return isset($gen[strtolower($col)]);
+}
 function mcl_fieldDefs(PDO $db): array {
     static $defs = null;
     if ($defs !== null) return $defs;
-    $skip = array_merge(MCL_HIDE, ['deleted_at']);
+    // column => [place in the form, label]
+    $cols = mcl_cols($db, MCL_TABLE);
+    $want = []; $missing = [];
+    foreach (MCL_FORM as $label => $cands) {
+        $col = mcl_pick($cols, $cands);
+        if ($col === null) $missing[] = $label;
+        else $want[$col] = [count($want), $label];
+    }
+    if ($missing) error_log('mcl edit form: no column in ' . MCL_TABLE . ' for: ' . implode(', ', $missing));
     $defs = [];
     foreach ($db->query('SHOW COLUMNS FROM ' . mcl_q(MCL_TABLE)) as $c) {
         $f = (string)$c['Field']; $lc = strtolower($f); $raw = (string)$c['Type']; $t = strtolower($raw);
         if ($c['Key'] === 'PRI' || stripos((string)$c['Extra'], 'auto_increment') !== false) continue;
-        if (in_array($lc, $skip, true) || in_array($lc, MCL_PIC_CANDS, true)) continue;
-        $isBd = in_array($lc, MCL_BD_CANDS, true);
-        if (!$isBd && preg_match('/^(datetime|timestamp)/', $t)) continue;          // audit times
-        $d = ['col' => $f, 'label' => mcl_label($f), 'null' => $c['Null'] === 'YES', 'kind' => 'text', 'max' => 0, 'opts' => null, 'dateCol' => false];
+        if (!isset($want[$f]) || mcl_isGenerated($db, $f)) continue;                 // only the fields in MCL_FORM
+        $isBd = in_array($lc, MCL_BD_CANDS, true) || in_array($lc, MCL_DEATH_CANDS, true);   // date boxes
+        $d = ['col' => $f, 'label' => $want[$f][1], 'null' => $c['Null'] === 'YES', 'kind' => 'text', 'max' => 0, 'opts' => null, 'dateCol' => false];
         if ($isBd) { $d['kind'] = 'date'; $d['dateCol'] = (bool)preg_match('/^(date|timestamp)/', $t); }
         elseif ($lc === 'voting_status') { $d['kind'] = 'select'; $d['opts'] = [['', '—'], ['Y', 'SPG'], ['N', 'MFA'], ['U', 'Undecided']]; }
         elseif (in_array($lc, ['sex', 'gender'], true)) { $d['kind'] = 'select'; $d['opts'] = [['', '—'], ['MALE', 'Male'], ['FEMALE', 'Female']]; }
@@ -32,9 +73,10 @@ function mcl_fieldDefs(PDO $db): array {
         elseif ($t === 'date') { $d['kind'] = 'date'; $d['dateCol'] = true; }
         elseif (strpos($t, 'text') !== false) $d['kind'] = 'long';
         elseif (preg_match('/^(var)?char\((\d+)\)/', $t, $m)) { $d['max'] = (int)$m[2]; if ($d['max'] > 200) $d['kind'] = 'long'; }
-        $defs[] = $d;
+        $defs[$want[$f][0]] = $d;
     }
-    return $defs;
+    ksort($defs);
+    return $defs = array_values($defs);
 }
 // A stored value as the form shows it (dates as YYYY-MM-DD)
 function mcl_formValue(array $d, $v): string {

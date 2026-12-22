@@ -287,6 +287,19 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 }
 #viewContent .modal-title { font-size:1.15rem; font-weight:600; line-height:1.3; }
 
+/* Header with the flat close button: fills the right corner, red on hover (same as the QR / ID popup) */
+#viewContent .vm-head { padding:0 0 0 1rem; min-height:48px; align-items:stretch; }
+#viewContent .vm-head .modal-title { align-self:center; padding:10px 12px 10px 0; }
+.vm-close {
+    flex:none; width:48px; min-height:47px; margin:0 0 0 auto; padding:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:1rem; line-height:1; color:#1e1e1e;
+    background:transparent; border:0; cursor:pointer;
+    border-top-right-radius:var(--bs-modal-inner-border-radius, 0);
+    transition:background .12s, color .12s;
+}
+.vm-close:hover, .vm-close:focus-visible { background:#f11616; color:#fff; outline:none; }
+
 #viewModalBody { max-height:calc(90vh - 80px); overflow-y:auto; font-size:.85rem; line-height:1.5; }
 #viewModalBody h6 { font-size:.95rem; font-weight:600; margin-bottom:.5rem; }
 #viewModalBody table { font-size:.85rem; line-height:1.5; }
@@ -352,7 +365,7 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 @media (max-width:575px) {
     #viewModalBody { padding:.85rem; }
     #viewModalBody, #viewModalBody table { font-size:.8rem; }
-    #viewContent .modal-header { padding:.75rem .85rem; }
+    #viewContent .vm-head { padding-left:.85rem; }
     #viewContent .modal-title { font-size:.95rem; }
     #viewModalBody .personal-info-left,
     #viewModalBody .personal-info-left tbody,
@@ -371,7 +384,7 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 </style>
 
 <!-- MODAL HEADER -->
-<div class="modal-header text-dark" style="background-color: #ffffff; border-bottom: 1px solid #dee2e6;">
+<div class="modal-header vm-head text-dark" style="background-color: #ffffff; border-bottom: 1px solid #dee2e6;">
 <?php $personVoterStatus = $personVoterData['status'] ?? null; ?>
 
     <h5 class="modal-title" style="word-break:break-word;min-width:0;">
@@ -414,7 +427,7 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
             </span>
         <?php endif; ?>
     </h5>
-    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    <button type="button" class="vm-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
 </div>
 
 <!-- MODAL BODY -->
@@ -628,14 +641,17 @@ function getModalTarget() {
 
         const head = document.createElement('div');
         head.style.cssText =
-            'background:#0073ea;color:#fff;padding:12px 16px;display:flex;' +
-            'justify-content:space-between;align-items:center;';
+            'background:#0073ea;color:#fff;padding:0 0 0 16px;display:flex;' +
+            'justify-content:space-between;align-items:stretch;min-height:48px;';
         const title = document.createElement('strong');
-        title.style.fontSize = '.95rem';
+        title.style.cssText = 'font-size:.95rem;align-self:center;padding:10px 12px 10px 0;';
         title.textContent = titleText;
         const x = document.createElement('button');
         x.type = 'button';
-        x.className = 'btn-close btn-close-white';
+        x.className = 'vm-close';
+        x.style.color = '#fff';
+        x.setAttribute('aria-label', 'Close');
+        x.innerHTML = '<i class="bi bi-x-lg"></i>';
         x.addEventListener('click', closeOverlay);
         head.append(title, x);
 
