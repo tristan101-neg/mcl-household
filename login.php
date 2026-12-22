@@ -491,8 +491,8 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
                         <p class="field-error-text"></p>
                     </div>
 
-                    <!-- Choose the page to open after signing in -->
-                    <div class="lg-pages" role="radiogroup" aria-labelledby="lgPagesLabel">
+                    <!-- Choose the page to open after signing in (hidden on phones: they always open Household) -->
+                    <div class="lg-pages" id="lgPages" role="radiogroup" aria-labelledby="lgPagesLabel">
                         <span class="lg-pages-label" id="lgPagesLabel">Open after login</span>
                         <div class="lg-pages-grid">
                             <label class="lg-page"><input type="radio" name="go_page" value="household" checked><i class="bi bi-house-door"></i>Household</label>
@@ -586,6 +586,12 @@ var LOGIN_PAGES = {
 };
 var GO_KEY = 'loginGoPage';
 (function () {
+    // Phones: no choice shown. Always Household, ignoring any choice saved earlier on this device.
+    if (IS_MOBILE) {
+        document.getElementById('lgPages').hidden = true;
+        document.querySelector('input[name="go_page"][value="household"]').checked = true;
+        return;
+    }
     var saved = null;
     try { saved = localStorage.getItem(GO_KEY); } catch (e) {}
     if (saved && LOGIN_PAGES[saved]) {
