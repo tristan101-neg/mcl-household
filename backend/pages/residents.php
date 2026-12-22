@@ -1012,6 +1012,18 @@ $(document).ready(function () {
         rebuildTable(currentData);
     }
 
+    /* Same name rule as search_api.php, so the instant list equals the server's:
+       start of any word in the last / first name, start of the middle name,
+       or the exact household id. */
+    function serverMatches(p, q) {
+        if (!q) return true;
+        const last = normalizeText(p.last_name), first = normalizeText(p.first_name);
+        return (' ' + last).includes(' ' + q)
+            || (' ' + first).includes(' ' + q)
+            || normalizeText(p.middle_name).startsWith(q)
+            || (/^\d+$/.test(q) && String(p.household_id) === String(parseInt(q, 10)));
+    }
+
     /* Instant answer from memory: 'exact' (cached reply), 'subset' (filtered
        from a broader reply), or null (must wait for the server). */
     function showFromMemory(ctx) {
@@ -1020,7 +1032,7 @@ $(document).ready(function () {
 
         if (lastBase && lastBase.mun === ctx.mun && lastBase.brgy === ctx.brgy &&
             ctx.parsed.serverQ.includes(lastBase.q)) {
-            applyResult(lastBase.rows, 0, ctx.parsed, true);
+            applyResult(lastBase.rows.filter(p => serverMatches(p, ctx.parsed.serverQ)), 0, ctx.parsed, true);
             return 'subset';
         }
         return null;
@@ -1035,9 +1047,9 @@ $(document).ready(function () {
             type: 'GET',
             dataType: 'json',
             cache: false,
-            data: { q: ctx.parsed.serverQ, municipality: ctx.mun, barangay: ctx.brgy },
+            data: { q: ctx.parsed.serverQ, municipality: ctx.mun, barangay: ctx.brgy, all: 1 },   // all=1: every match, no 200 limit
             success: function (data, status, xhr) {
-                // The API sends X-Total-Count only when the list was capped at 200
+                // X-Total-Count is sent only when the list was capped (not with all=1)
                 const total = parseInt(xhr.getResponseHeader('X-Total-Count') || '0', 10) || 0;
                 const raw   = Array.isArray(data) ? data : [];
 

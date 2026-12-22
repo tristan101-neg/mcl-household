@@ -3,7 +3,16 @@ require_once __DIR__ . '/../../includes/config.php';
 
 // Release the session lock right away so parallel requests don't queue up.
 if (session_status() === PHP_SESSION_NONE) session_start();
+$loggedIn = isset($_SESSION['username']);   // same check as includes/header.php
 session_write_close();
+
+// Resident data: signed-in staff only
+if (!$loggedIn) {
+    http_response_code(401);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error' => 'Please log in.']);
+    exit;
+}
 
 // Compress the JSON (200 rows compress very well)
 if (!ini_get('zlib.output_compression')) ob_start('ob_gzhandler');
@@ -55,8 +64,11 @@ try {
     $mun  = trim($_GET['municipality'] ?? '');
     $brgy = trim($_GET['barangay']     ?? '');
 
+    // all=1 (Residents page): every match, no 200 limit. Other pages keep the limit.
+    $all  = ($_GET['all'] ?? '') === '1';
+
     // A single character is too broad unless a location is chosen
-    if ($raw !== '' && mb_strlen($raw) < 2 && $mun === '' && $brgy === '') {
+    if (!$all && $raw !== '' && mb_strlen($raw) < 2 && $mun === '' && $brgy === '') {
         echo json_encode([]);
         exit;
     }
@@ -115,14 +127,14 @@ try {
         LEFT JOIN households h ON h.id = p.household_id
         WHERE " . $where . "
         ORDER BY p.last_name ASC, p.first_name ASC
-        LIMIT 200
+        " . ($all ? '' : 'LIMIT 200') . "
     ");
     $stmt->execute($params);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $tMain = microtime(true);
 
     // Capped at 200: tell the page how many rows match in total
-    if (count($rows) >= 200) {
+    if (!$all && count($rows) >= 200) {
         $cs = $db->prepare("SELECT COUNT(*) FROM persons p LEFT JOIN households h ON h.id = p.household_id WHERE $where");
         $cs->execute($params);
         header('X-Total-Count: ' . (int) $cs->fetchColumn());
@@ -133,22 +145,21 @@ try {
         exit;
     }
 
-    /* ── Family head: ONE query for all households (instead of one per row) ── */
+    /* ── Family head: one query per 1000 households (instead of one per row) ── */
     $heads  = [];
     $hhIds  = [];
     foreach ($rows as $r) {
         if (!empty($r['household_id'])) $hhIds[(int) $r['household_id']] = true;
     }
-    $hhIds = array_keys($hhIds);
-    if ($hhIds) {
-        $ph = implode(',', array_fill(0, count($hhIds), '?'));
+    foreach (array_chunk(array_keys($hhIds), 1000) as $chunk) {
+        $ph = implode(',', array_fill(0, count($chunk), '?'));
         $hs = $db->prepare("
             SELECT household_id,
                    CONCAT_WS(' ', last_name, first_name, middle_name, name_ext) AS head_name
             FROM persons
             WHERE household_id IN ($ph) AND relationship = 'Household Head'
         ");
-        $hs->execute($hhIds);
+        $hs->execute($chunk);
         foreach ($hs->fetchAll(PDO::FETCH_ASSOC) as $h) {
             if (!isset($heads[$h['household_id']])) $heads[$h['household_id']] = $h['head_name'];
         }
@@ -163,11 +174,15 @@ try {
 
     if (defined('VOTER_DB_DSN')) {
         $lastNames = [];
+        $needed    = [];   // only voters matching a listed person are kept (saves memory)
         foreach ($rows as $r) {
             $ln = $normalize($r['last_name'] ?? '');
-            if ($ln !== '') $lastNames[$ln] = true;
+            if ($ln === '') continue;
+            $lastNames[$ln] = true;
+            [$blob, $ext] = $personParts($r);
+            $needed[$ln . '|' . $blob . '|' . $ext] = true;
         }
-        $lastNames = array_keys($lastNames);
+        $lastNames = array_map('strval', array_keys($lastNames));
 
         if (!empty($lastNames)) {
             try {
@@ -182,78 +197,85 @@ try {
                     ]
                 );
 
-                $voters = [];
-                try {
-                    // FAST: indexed generated column (see indexes.sql)
-                    $ph = implode(',', array_fill(0, count($lastNames), '?'));
-                    $vstmt = $voterDb->prepare("
-                        SELECT fullname, barangay, municipality, id_picture, voting_status
-                        FROM   citizens_master_list
-                        WHERE  last_name_key IN ($ph)
-                    ");
-                    $vstmt->execute($lastNames);
-                    $voters = $vstmt->fetchAll();
-                } catch (PDOException $e) {
-                    // FALLBACK: column not created yet → old LIKE chain (slow)
-                    error_log('Voter fast path unavailable: ' . $e->getMessage());
-                    $orConds = [];
-                    $vparams = [];
-                    foreach ($lastNames as $i => $ln) {
-                        $orConds[] = "fullname LIKE :ln{$i}";
-                        $vparams[":ln{$i}"] = $ln . ',%';
-                    }
-                    $vstmt = $voterDb->prepare("
-                        SELECT fullname, barangay, municipality, id_picture, voting_status
-                        FROM   citizens_master_list
-                        WHERE  (" . implode(' OR ', $orConds) . ")
-                    ");
-                    $vstmt->execute($vparams);
-                    $voters = $vstmt->fetchAll();
-                }
-
-                foreach ($voters as $v) {
-                    $rawV = $normalize($v['fullname'] ?? '');
-                    if ($rawV === '') continue;
-
-                    if (strpos($rawV, ',') !== false) {
-                        [$last, $rest] = array_map('trim', explode(',', $rawV, 2));
-                    } else {
-                        $tokens = array_values(array_filter(explode(' ', $rawV)));
-                        $last   = array_pop($tokens) ?? '';
-                        $rest   = implode(' ', $tokens);
+                // 200 last names at a time, so a long list stays light on memory
+                foreach (array_chunk($lastNames, 200) as $chunk) {
+                    $inChunk = array_flip($chunk);
+                    $voters = [];
+                    try {
+                        // FAST: indexed generated column (see indexes.sql)
+                        $ph = implode(',', array_fill(0, count($chunk), '?'));
+                        $vstmt = $voterDb->prepare("
+                            SELECT fullname, barangay, municipality, id_picture, voting_status
+                            FROM   citizens_master_list
+                            WHERE  last_name_key IN ($ph)
+                        ");
+                        $vstmt->execute($chunk);
+                        $voters = $vstmt->fetchAll();
+                    } catch (PDOException $e) {
+                        // FALLBACK: column not created yet → old LIKE chain (slow)
+                        error_log('Voter fast path unavailable: ' . $e->getMessage());
+                        $orConds = [];
+                        $vparams = [];
+                        foreach ($chunk as $i => $ln) {
+                            $orConds[] = "fullname LIKE :ln{$i}";
+                            $vparams[":ln{$i}"] = $ln . ',%';
+                        }
+                        $vstmt = $voterDb->prepare("
+                            SELECT fullname, barangay, municipality, id_picture, voting_status
+                            FROM   citizens_master_list
+                            WHERE  (" . implode(' OR ', $orConds) . ")
+                        ");
+                        $vstmt->execute($vparams);
+                        $voters = $vstmt->fetchAll();
                     }
 
-                    $rest   = str_replace(',', ' ', $rest);
-                    $tokens = array_values(array_filter(explode(' ', $rest)));
-                    $ext    = '';
-                    while (count($tokens) > 1 && $isSuffix(end($tokens))) {
-                        $x = $normExt(array_pop($tokens));
-                        if ($ext === '') $ext = $x;
-                    }
+                    foreach ($voters as $v) {
+                        $rawV = $normalize($v['fullname'] ?? '');
+                        if ($rawV === '') continue;
 
-                    $fnA   = $tokens[0] ?? '';
-                    $mnA   = implode(' ', array_slice($tokens, 1));
-                    $blobA = $makeBlob($fnA, $mnA);
+                        if (strpos($rawV, ',') !== false) {
+                            [$last, $rest] = array_map('trim', explode(',', $rawV, 2));
+                        } else {
+                            $tokens = array_values(array_filter(explode(' ', $rawV)));
+                            $last   = array_pop($tokens) ?? '';
+                            $rest   = implode(' ', $tokens);
+                        }
 
-                    $blobB = null;
-                    if (count($tokens) >= 2) {
-                        $fnB   = $tokens[0] . ' ' . $tokens[1];
-                        $mnB   = implode(' ', array_slice($tokens, 2));
-                        $blobB = $makeBlob($fnB, $mnB);
-                    }
+                        $rest   = str_replace(',', ' ', $rest);
+                        $tokens = array_values(array_filter(explode(' ', $rest)));
+                        $ext    = '';
+                        while (count($tokens) > 1 && $isSuffix(end($tokens))) {
+                            $x = $normExt(array_pop($tokens));
+                            if ($ext === '') $ext = $x;
+                        }
 
-                    $lastKey = $normalize($last);
+                        $fnA   = $tokens[0] ?? '';
+                        $mnA   = implode(' ', array_slice($tokens, 1));
+                        $blobA = $makeBlob($fnA, $mnA);
 
-                    $entry = [
-                        'status'  => $v['voting_status'] ?? '',
-                        'picture' => $v['id_picture'] ?? '',
-                        'brgy'    => $normalize($v['barangay'] ?? ''),
-                        'mun'     => $normalize($v['municipality'] ?? ''),
-                    ];
+                        $blobB = null;
+                        if (count($tokens) >= 2) {
+                            $fnB   = $tokens[0] . ' ' . $tokens[1];
+                            $mnB   = implode(' ', array_slice($tokens, 2));
+                            $blobB = $makeBlob($fnB, $mnB);
+                        }
 
-                    $voterMap[$lastKey . '|' . $blobA . '|' . $ext][] = $entry;
-                    if ($blobB !== null && $blobB !== $blobA) {
-                        $voterMap[$lastKey . '|' . $blobB . '|' . $ext][] = $entry;
+                        $lastKey = $normalize($last);
+                        if (!isset($inChunk[$lastKey])) continue;   // e.g. PENA / PEÑA: count each voter once
+
+                        $entry = [
+                            'status'  => $v['voting_status'] ?? '',
+                            'picture' => $v['id_picture'] ?? '',
+                            'brgy'    => $normalize($v['barangay'] ?? ''),
+                            'mun'     => $normalize($v['municipality'] ?? ''),
+                        ];
+
+                        $keyA = $lastKey . '|' . $blobA . '|' . $ext;
+                        if (isset($needed[$keyA])) $voterMap[$keyA][] = $entry;
+                        if ($blobB !== null && $blobB !== $blobA) {
+                            $keyB = $lastKey . '|' . $blobB . '|' . $ext;
+                            if (isset($needed[$keyB])) $voterMap[$keyB][] = $entry;
+                        }
                     }
                 }
             } catch (Exception $e) {
