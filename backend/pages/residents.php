@@ -306,7 +306,7 @@ a { color:var(--blue); }
         scrollbar-width:none;
     }
     .side-stack::-webkit-scrollbar { display:none; }
-    .side-stack > .side { position:static; flex:none; max-height:none; overflow:visible; }
+    .side-stack > .side { position:static; flex:none; align-self:stretch; width:100%; max-height:none; overflow:visible; }   /* both panels use the full column width */
 
     /* Slightly more compact so both fit on screen */
     .side-stack #infoBox { --pad:16px; }
