@@ -137,8 +137,6 @@ a { color:var(--blue); }
 .side-filter { position:static; max-height:none; overflow:visible; }
 .side-filter h3 { margin-bottom:4px; }
 .side-filter p { margin-bottom:14px; }
-.filter-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
-.filter-head .s-btn { white-space:nowrap; }
 .filter-row { display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:14px; align-items:end; }
 .filter-row .f-g { margin-bottom:0; }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
@@ -172,8 +170,6 @@ a { color:var(--blue); }
 .s-btn:hover:not(:disabled) { background:var(--blue); color:#fff; border-color:var(--blue); }
 .s-btn:disabled { opacity:.35; cursor:default; }
 .s-btn.full { width:100%; }
-.s-btn.solid { background:var(--blue); color:#fff; }
-.s-btn.solid:hover:not(:disabled) { background:#1a23c9; border-color:#1a23c9; }
 
 /* Selected resident info */
 .meta { width:100%; border-collapse:collapse; font-size:.82rem; margin-bottom:14px; }
@@ -263,8 +259,6 @@ a { color:var(--blue); }
     .list-head span { font-size:.66rem; padding:0 4px; }
     .filter-row { grid-template-columns:1fr; }
     .filter-row .s-btn.full { width:100%; }
-    .filter-head { flex-direction:column; }
-    .filter-head .s-btn { width:100%; }
 }
 </style>
 
@@ -330,17 +324,8 @@ a { color:var(--blue); }
     <!-- ===== TOP: filters ===== -->
     <section class="side-filter">
       <div class="box">
-        <div class="filter-head">
-            <div>
-                <h3>Find a Resident</h3>
-                <p>Search by name and filter by municipality or barangay.</p>
-            </div>
-            <?php if ($canEdit): ?>
-            <button type="button" id="addResidentBtn" class="s-btn solid">
-                <i class="bi bi-person-plus-fill"></i> Add New Resident
-            </button>
-            <?php endif; ?>
-        </div>
+        <h3>Find a Resident</h3>
+        <p>Search by name and filter by municipality or barangay.</p>
 
         <div class="filter-row">
         <div class="f-g">
@@ -738,7 +723,7 @@ $(document).ready(function () {
         const remarks = (p.remarks ?? '').trim();
 
         const rows = [
-            ['Relationship', isHead ? 'HOUSEHOLD HEAD' : esc(((p.relationship || '').toString().trim() || '—').toUpperCase())],
+            ['Members',      esc(membersOf(p) ?? '—')],   // people in this household
             ['Address',      esc(formatAddress(p))],
             ['Occupation',   esc(occ || '—')],
             ['Voter',        voterHtml(p)]
@@ -1094,10 +1079,6 @@ $(document).ready(function () {
             pmRender(members, p.id);
             bootstrap.Modal.getOrCreateInstance(document.getElementById('pickMemberModal')).show();
         }
-    });
-
-    $('#addResidentBtn').on('click', function () {
-        openModal('viewModal', '#viewContent', '../residents/add.php');
     });
 
     // Add (three-dot menu): new member in the selected resident's household
