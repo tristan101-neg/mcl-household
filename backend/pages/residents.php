@@ -129,18 +129,19 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: photo first, then name + address, then the details */
-#infoBox { --pad:20px; position:relative; background:#fff; border:1px solid var(--line); border-radius:2px; padding:0; margin-bottom:0; }
-.info-head { padding:16px var(--pad); }
-#infoBox .info-head h3 { margin:0; line-height:1.3; }
-#infoBox .info-addr { display:flex; align-items:flex-start; gap:6px; margin:2px 0 0; font-size:.85rem; line-height:1.45; color:var(--muted); overflow-wrap:anywhere; }
-#infoBox .info-addr[hidden] { display:none; }
-.info-addr i { flex:none; }
+/* Selected resident: white panel with the normal border */
+#infoBox { --pad:20px; background:#fff; border:1px solid var(--line); border-radius:2px; padding:var(--pad); margin-bottom:0; }
 /* Row lines reach both edges of the panel; the text keeps its side space */
-#infoBox .meta { margin:0; }
-#infoBox .meta td { border-bottom:0; border-top:1px solid var(--line); }
+#infoBox .meta { width:calc(100% + 2 * var(--pad)); margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
 #infoBox .meta td:first-child { padding-left:var(--pad); }
 #infoBox .meta td:last-child { padding-right:var(--pad); }
+#infoBox .meta td { border-bottom-color:var(--line); }
+#infoBox .meta tr:last-child td { border-bottom:0; }
+
+/* Panel border follows the voting status: SPG = green, MFA = red, anything else = gray */
+#infoBox { transition:border-color .15s; }
+#infoBox.vs-spg { border-color:#198754; }
+#infoBox.vs-mfa { border-color:var(--red); }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -163,22 +164,16 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-/* Large photo at the top of the info panel */
-.info-photo { position:relative; width:100%; aspect-ratio:13 / 10; overflow:hidden; background:#dee4f2; }
-.info-photo img, .info-photo svg { width:100%; height:100%; display:block; }
-.info-photo img { object-fit:cover; object-position:center top; }
+/* Photo above the name in the info panel */
+.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+.info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
-/* Voting status tag on the photo's lower left: SPG = green, MFA = red, Undecided = yellow */
-.vs-tag { position:absolute; left:0; bottom:0; display:flex; align-items:center; gap:7px; padding:6px 14px 6px var(--pad); font-size:.8rem; font-weight:600; line-height:1.3; color:#fff; }
-.vs-tag.Y { background:#198754; }
-.vs-tag.N { background:var(--red); }
-.vs-tag.U { background:#ffc107; color:var(--ink); }
-
-/* Three-dot menu over the photo's upper right corner */
-.act-menu { position:absolute; top:12px; right:12px; z-index:5; }
+/* Photo on the left, three-dot menu in the right corner */
+.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.act-menu { position:relative; margin-left:auto; flex:none; }
 .act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
-.act-dots:disabled { color:var(--muted); cursor:default; }
+.act-dots:disabled { opacity:.35; cursor:default; }
 .act-list { position:absolute; top:calc(100% + 4px); right:0; z-index:20; min-width:170px; background:#fff; border:1px solid var(--line); border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
 .act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
@@ -302,12 +297,11 @@ a { color:var(--blue); }
         scrollbar-width:none;
     }
     .side-stack::-webkit-scrollbar { display:none; }
-    .side-stack > .side { position:static; flex:none; align-self:stretch; max-height:none; overflow:visible; }
+    .side-stack > .side { position:static; flex:none; max-height:none; overflow:visible; }
 
     /* Slightly more compact so both fit on screen */
     .side-stack #infoBox { --pad:16px; }
-    .side-stack .info-photo { aspect-ratio:16 / 10; }
-    .side-stack .info-head { padding:12px var(--pad); }
+    .side-stack .info-photo { width:72px; height:72px; margin-bottom:10px; }
     .side-stack .meta td { padding:6px 0; }
 
     .filter-row { grid-template-columns:1fr 1fr; }
@@ -320,11 +314,6 @@ a { color:var(--blue); }
     .side, .side-stack > .side { position:static; max-height:none; overflow:visible; }
     .side-filter { order:-2; }
     .side { order:-1; }
-    .side-stack .info-photo { aspect-ratio:13 / 10; max-height:360px; }
-}
-/* Wide phones: show the whole photo instead of a thin strip of it */
-@media (min-width:480px) and (max-width:767px) {
-    .info-photo img { object-fit:contain; }
 }
 @media (max-width:575px) {
     #hhTable { --col-age:48px; --col-recv:84px; }
@@ -361,23 +350,22 @@ a { color:var(--blue); }
 
       <!-- Info for the selected row (defaults to the first row) -->
       <div class="box" id="infoBox">
-        <div class="info-photo" id="infoPhoto"></div>
-        <!-- Three-dot menu: the actions show only after it is clicked -->
-        <div class="act-menu" id="actRow">
-            <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
-            <div class="act-list" id="actList" hidden>
-                <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
-                <?php if ($canEdit): ?>
-                <button type="button" class="act-btn act-item editPhotoBtn" disabled><i class="bi bi-pen"></i>Edit</button>
-                <button type="button" class="act-btn act-item receivedBtn" disabled><i class="bi bi-box-seam"></i>Received</button>
-                <?php endif; ?>
-                <button type="button" class="act-btn act-item qrBtn" disabled><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
+        <div class="info-top">
+            <div class="info-photo" id="infoPhoto"></div>
+            <!-- Three-dot menu: the actions show only after it is clicked -->
+            <div class="act-menu" id="actRow">
+                <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
+                <div class="act-list" id="actList" hidden>
+                    <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
+                    <?php if ($canEdit): ?>
+                    <button type="button" class="act-btn act-item editPhotoBtn" disabled><i class="bi bi-pen"></i>Edit</button>
+                    <button type="button" class="act-btn act-item receivedBtn" disabled><i class="bi bi-box-seam"></i>Received</button>
+                    <?php endif; ?>
+                    <button type="button" class="act-btn act-item qrBtn" disabled><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
+                </div>
             </div>
         </div>
-        <div class="info-head">
-            <h3 id="infoName">Loading…</h3>
-            <p class="info-addr" id="infoAddr" hidden><i class="bi bi-geo-alt"></i><span></span></p>
-        </div>
+        <h3 id="infoName">Loading…</h3>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
 
@@ -783,43 +771,11 @@ $(document).ready(function () {
         });
     }
 
-    /* ── Info panel photo: same fallback chain as the list, but a larger picture ── */
-    const SILHOUETTE = '<svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' +
-        '<circle cx="195" cy="110" r="69" fill="#8f9ac0"/><ellipse cx="195" cy="325" rx="133" ry="118" fill="#8f9ac0"/></svg>';
-
-    window.panelPhotoError = function (img) {
-        const sources = JSON.parse(img.dataset.sources || '[]');
-        const next = parseInt(img.dataset.idx, 10) + 1;
-        if (next < sources.length) {
-            img.dataset.idx = next;
-            img.src = sources[next];
-        } else {
-            img.outerHTML = SILHOUETTE;
-        }
-    };
-
-    function buildPanelPhoto(p) {
-        const sources = p ? getAvatarSources(p) : [];
-        // Larger voter photo first; the small one stays as the next fallback
-        if (p && p.voter_picture) sources.unshift('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=640&h=640');
-        if (!sources.length) return SILHOUETTE;
-        return `<img src="${esc(sources[0])}" alt="" decoding="async" data-idx="0"
-                     data-sources="${esc(JSON.stringify(sources))}" onerror="panelPhotoError(this)">`;
-    }
-
-    function voterTag(p) {
-        const v = {
-            Y: ['bi-check-circle-fill',    'SPG'],
-            N: ['bi-x-circle-fill',        'MFA'],
-            U: ['bi-question-circle-fill', 'Undecided']
-        }[p.voter_status];
-        return v ? `<span class="vs-tag ${p.voter_status}"><i class="bi ${v[0]}"></i>${v[1]}</span>` : '';
-    }
-
-    /* "HOUSEHOLD HEAD" → "Household head" */
-    function sentenceCase(s) {
-        s = String(s ?? '').trim().toLowerCase();
-        return s.charAt(0).toUpperCase() + s.slice(1);
+    function voterHtml(p) {
+        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success me-1"></i>SPG';
+        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i>MFA';
+        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided';
+        return '—';
     }
 
     /* ── Overview: total residents + voting status of the listed residents ── */
@@ -845,10 +801,14 @@ $(document).ready(function () {
     function renderInfo(p) {
         const $acts = $('#actRow .act-btn');
 
+        // Border color by voting status (no resident / Undecided / other = gray)
+        $('#infoBox')
+            .toggleClass('vs-spg', !!p && p.voter_status === 'Y')
+            .toggleClass('vs-mfa', !!p && p.voter_status === 'N');
+
         if (!p) {
             toggleActions(false);
-            $('#infoPhoto').html(buildPanelPhoto(null));
-            $('#infoAddr').prop('hidden', true);
+            $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text(isLoading ? 'Loading…' : 'No resident selected');
             $('#infoMeta').empty();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
@@ -861,20 +821,21 @@ $(document).ready(function () {
         const bdayTxt = formatBirthdate(p.birthday);
         const remarks = (p.remarks ?? '').trim();
 
-        const address = formatAddress(p);
+        // Birthdate, then a comma and the age (e.g. "Jan 5, 1990, 34")
+        const bdayHtml = [bdayTxt, age !== '' ? String(age) : '']
+            .filter(Boolean).map(esc).join(' : ') || '—';
 
         const rows = [
-            ['Relationship', esc(sentenceCase(p.relationship) || '—')],
-            ['Birthdate',    esc(bdayTxt || '—')],
-            ['Age',          esc(age !== '' ? age : '—')]
+            ['Address',   esc(formatAddress(p))],
+            ['Birthdate', bdayHtml],
+            ['Voter',     voterHtml(p)]
         ];
         if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
-        if (!isHead && p.family_head) rows.splice(1, 0, ['Family head', esc(p.family_head)]);
+        if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
         if (remarks) rows.push(['Remarks', esc(remarks)]);
 
-        $('#infoPhoto').html(buildPanelPhoto(p) + voterTag(p));
+        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
         $('#infoName').text(buildName(p));
-        $('#infoAddr').prop('hidden', address === '—').find('span').text(address);
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
 
