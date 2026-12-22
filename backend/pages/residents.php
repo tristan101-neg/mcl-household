@@ -139,18 +139,19 @@ a { color:var(--blue); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
 
 /* Whole panel is filled by voting status, with white text:
-   SPG = green, MFA = red, Undecided = amber, no status = plain white */
+   SPG = green, MFA = red, Undecided = amber, no status = gray */
 #infoBox { transition:background .15s, border-color .15s; }
 #infoBox.vs-spg { background:#198754; border-color:#198754; }
 #infoBox.vs-mfa { background:#dc3545; border-color:#dc3545; }
 #infoBox.vs-und { background:#b45309; border-color:#b45309; }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und),
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .meta td { color:#fff; }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .meta td { border-bottom-color:rgba(255,255,255,.35); }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .info-photo { border-color:#fff; }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .act-dots { background:transparent; border-color:#fff; color:#fff; }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .act-dots:hover:not(:disabled),
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .act-dots[aria-expanded="true"] { background:rgba(255,255,255,.2); }
+#infoBox.vs-none { background:#6c757d; border-color:#6c757d; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .info-photo { border-color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { background:transparent; border-color:#fff; color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots:hover:not(:disabled),
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { background:rgba(255,255,255,.2); }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -810,11 +811,12 @@ $(document).ready(function () {
     function renderInfo(p) {
         const $acts = $('#actRow .act-btn');
 
-        // Panel background by voting status (no resident / no status = white)
+        // Panel background by voting status (no status = gray, no resident = white)
         $('#infoBox')
             .toggleClass('vs-spg', !!p && p.voter_status === 'Y')
             .toggleClass('vs-mfa', !!p && p.voter_status === 'N')
-            .toggleClass('vs-und', !!p && p.voter_status === 'U');
+            .toggleClass('vs-und', !!p && p.voter_status === 'U')
+            .toggleClass('vs-none', !!p && !['Y', 'N', 'U'].includes(p.voter_status));
 
         if (!p) {
             toggleActions(false);
