@@ -161,8 +161,12 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
 ?>
 
 <style>
-/* This window takes up to 90% of the screen width (whichever modal it is opened in) */
-.modal-dialog:has(#benefitForm) { max-width:90%; margin-left:auto; margin-right:auto; }
+/* Tablet / iPad only: 90% of the screen width. The second line is the large iPad Pro
+   in landscape (touch screen). Phones and desktops keep the normal modal size. */
+@media (min-width:600px) and (max-width:1199.98px),
+       (min-width:1200px) and (max-width:1400px) and (pointer:coarse) {
+    .modal-dialog:has(#benefitForm) { max-width:90%; margin-left:auto; margin-right:auto; }
+}
 
 #benefitForm .form-control,
 #benefitForm .form-select { margin: 0; border: none; box-shadow: none; border-radius: 0; }

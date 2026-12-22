@@ -285,8 +285,12 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
     color:#1e1e1e;
     -webkit-font-smoothing:antialiased;
 }
-/* This window takes up to 90% of the screen width */
-.modal-dialog:has(#viewModalBody) { max-width:90%; margin-left:auto; margin-right:auto; }
+/* Tablet / iPad only: 90% of the screen width. The second line is the large iPad Pro
+   in landscape (touch screen). Phones and desktops keep the normal modal size. */
+@media (min-width:600px) and (max-width:1199.98px),
+       (min-width:1200px) and (max-width:1400px) and (pointer:coarse) {
+    .modal-dialog:has(#viewModalBody) { max-width:90%; margin-left:auto; margin-right:auto; }
+}
 
 #viewContent .modal-title { font-size:1.15rem; font-weight:600; line-height:1.3; }
 
