@@ -129,13 +129,18 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: ID card (navy band, photo overlapping it, stats, then details) */
-#infoBox { --pad:20px; --photo:96px; background:#fff; border:1px solid var(--line); border-radius:2px; margin-bottom:0; }
-
-/* Panel border follows the voting status: SPG = green, MFA = red, anything else = gray */
-#infoBox { transition:border-color .15s; }
-#infoBox.vs-spg { border-color:#198754; }
-#infoBox.vs-mfa { border-color:var(--red); }
+/* Selected resident: photo first, then name + address, then the details */
+#infoBox { --pad:20px; position:relative; background:#fff; border:1px solid var(--line); border-radius:2px; padding:0; margin-bottom:0; }
+.info-head { padding:16px var(--pad); }
+#infoBox .info-head h3 { margin:0; line-height:1.3; }
+#infoBox .info-addr { display:flex; align-items:flex-start; gap:6px; margin:2px 0 0; font-size:.85rem; line-height:1.45; color:var(--muted); overflow-wrap:anywhere; }
+#infoBox .info-addr[hidden] { display:none; }
+.info-addr i { flex:none; }
+/* Row lines reach both edges of the panel; the text keeps its side space */
+#infoBox .meta { margin:0; }
+#infoBox .meta td { border-bottom:0; border-top:1px solid var(--line); }
+#infoBox .meta td:first-child { padding-left:var(--pad); }
+#infoBox .meta td:last-child { padding-right:var(--pad); }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -158,50 +163,22 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-/* Overview: one box per number (total on top, the rest two per row) */
-.ov-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-bottom:14px; }
-.ov-box { min-width:0; padding:10px 9px; background:#fff; border:1px solid var(--line); border-radius:2px; }
-.ov-total { grid-column:1 / -1; }
-.ov-label { font-size:.72rem; line-height:1.3; color:var(--muted); white-space:nowrap; }
-.ov-num { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:4px; font-size:1.05rem; font-weight:600; line-height:1.3; font-variant-numeric:tabular-nums; }
-.ov-num i { font-size:.8rem; line-height:1; flex:none; }
-.ov-total .ov-num { font-size:1.5rem; }
+/* Large photo at the top of the info panel */
+.info-photo { position:relative; width:100%; aspect-ratio:13 / 10; overflow:hidden; background:#dee4f2; }
+.info-photo img, .info-photo svg { width:100%; height:100%; display:block; }
+.info-photo img { object-fit:cover; object-position:center top; }
 
-/* Navy band: label on the left, three-dot menu in the right corner */
-.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; height:84px; padding:12px 12px 0 var(--pad); background:var(--navy); color:#fff; font-size:.8rem; font-weight:500; }
+/* Voting status tag on the photo's lower left: SPG = green, MFA = red, Undecided = yellow */
+.vs-tag { position:absolute; left:0; bottom:0; display:flex; align-items:center; gap:7px; padding:6px 14px 6px var(--pad); font-size:.8rem; font-weight:600; line-height:1.3; color:#fff; }
+.vs-tag.Y { background:#198754; }
+.vs-tag.N { background:var(--red); }
+.vs-tag.U { background:#ffc107; color:var(--ink); }
 
-/* Photo: its top half sits on the band */
-.info-photo { position:relative; width:var(--photo); height:var(--photo); margin:calc(var(--photo) / -2) 0 0 var(--pad); border:3px solid #fff; outline:1px solid var(--line); outline-offset:-1px; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
-.info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
-
-/* Name, relationship, voting status */
-.info-main { padding:12px var(--pad) 16px; }
-.info-main h3 { margin:0; font-size:1.08rem; }
-.info-sub { margin-top:3px; font-size:.8rem; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
-.info-pill { display:inline-flex; align-items:center; gap:6px; margin-top:10px; padding:3px 10px; border-radius:2px; font-size:.76rem; font-weight:600; }
-.info-pill.spg { background:#e8f3ed; color:#146c43; }
-.info-pill.mfa { background:#fdeaea; color:#b80f0f; }
-.info-pill.und { background:#fff5d6; color:#7a5a00; }
-
-/* Age / Received assistance */
-.info-stats { display:flex; border-top:1px solid var(--line); }
-.info-stats > div { flex:1 1 0; min-width:0; padding:10px 8px 10px var(--pad); }
-.info-stats > div + div { border-left:1px solid var(--line); padding-left:14px; }
-.info-stats b { display:block; font-size:1.25rem; font-weight:600; line-height:1.3; font-variant-numeric:tabular-nums; }
-.info-stats small, .info-row small { display:block; font-size:.73rem; line-height:1.4; color:var(--muted); }
-
-/* Address, birthdate, family head, remarks */
-.info-rows { padding:6px var(--pad) 10px; border-top:1px solid var(--line); }
-.info-row { display:flex; gap:12px; padding:8px 0; font-size:.82rem; line-height:1.5; }
-.info-row i { flex:none; font-size:.95rem; line-height:1.4; color:var(--blue); }
-.info-row div { min-width:0; overflow-wrap:anywhere; }
-.info-sub:empty, .info-status:empty, .info-stats:empty, .info-rows:empty { display:none; }
-
-/* Three-dot menu */
-.act-menu { position:relative; margin-left:auto; flex:none; }
-.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(255,255,255,.4); border-radius:2px; background:transparent; color:#fff; font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, background .15s, color .15s; }
-.act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:#fff; background:#fff; color:var(--navy); }
-.act-dots:disabled { opacity:.35; cursor:default; }
+/* Three-dot menu over the photo's upper right corner */
+.act-menu { position:absolute; top:12px; right:12px; z-index:5; }
+.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
+.act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
+.act-dots:disabled { color:var(--muted); cursor:default; }
 .act-list { position:absolute; top:calc(100% + 4px); right:0; z-index:20; min-width:170px; background:#fff; border:1px solid var(--line); border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
 .act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
@@ -325,12 +302,13 @@ a { color:var(--blue); }
         scrollbar-width:none;
     }
     .side-stack::-webkit-scrollbar { display:none; }
-    .side-stack > .side { position:static; flex:none; max-height:none; overflow:visible; }
+    .side-stack > .side { position:static; flex:none; align-self:stretch; max-height:none; overflow:visible; }
 
     /* Slightly more compact so both fit on screen */
-    .side-stack #infoBox { --pad:16px; --photo:72px; }
-    .side-stack .info-top { height:72px; }
-    .side-stack .info-row { padding:6px 0; }
+    .side-stack #infoBox { --pad:16px; }
+    .side-stack .info-photo { aspect-ratio:16 / 10; }
+    .side-stack .info-head { padding:12px var(--pad); }
+    .side-stack .meta td { padding:6px 0; }
 
     .filter-row { grid-template-columns:1fr 1fr; }
 }
@@ -342,6 +320,11 @@ a { color:var(--blue); }
     .side, .side-stack > .side { position:static; max-height:none; overflow:visible; }
     .side-filter { order:-2; }
     .side { order:-1; }
+    .side-stack .info-photo { aspect-ratio:13 / 10; max-height:360px; }
+}
+/* Wide phones: show the whole photo instead of a thin strip of it */
+@media (min-width:480px) and (max-width:767px) {
+    .info-photo img { object-fit:contain; }
 }
 @media (max-width:575px) {
     #hhTable { --col-age:48px; --col-recv:84px; }
@@ -378,29 +361,24 @@ a { color:var(--blue); }
 
       <!-- Info for the selected row (defaults to the first row) -->
       <div class="box" id="infoBox">
-        <div class="info-top">
-            <span>Resident</span>
-            <!-- Three-dot menu: the actions show only after it is clicked -->
-            <div class="act-menu" id="actRow">
-                <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
-                <div class="act-list" id="actList" hidden>
-                    <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
-                    <?php if ($canEdit): ?>
-                    <button type="button" class="act-btn act-item editPhotoBtn" disabled><i class="bi bi-pen"></i>Edit</button>
-                    <button type="button" class="act-btn act-item receivedBtn" disabled><i class="bi bi-box-seam"></i>Received</button>
-                    <?php endif; ?>
-                    <button type="button" class="act-btn act-item qrBtn" disabled><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
-                </div>
+        <div class="info-photo" id="infoPhoto"></div>
+        <!-- Three-dot menu: the actions show only after it is clicked -->
+        <div class="act-menu" id="actRow">
+            <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
+            <div class="act-list" id="actList" hidden>
+                <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
+                <?php if ($canEdit): ?>
+                <button type="button" class="act-btn act-item editPhotoBtn" disabled><i class="bi bi-pen"></i>Edit</button>
+                <button type="button" class="act-btn act-item receivedBtn" disabled><i class="bi bi-box-seam"></i>Received</button>
+                <?php endif; ?>
+                <button type="button" class="act-btn act-item qrBtn" disabled><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
             </div>
         </div>
-        <div class="info-photo" id="infoPhoto"></div>
-        <div class="info-main">
+        <div class="info-head">
             <h3 id="infoName">Loading…</h3>
-            <div class="info-sub" id="infoSub"></div>
-            <div class="info-status" id="infoStatus"></div>
+            <p class="info-addr" id="infoAddr" hidden><i class="bi bi-geo-alt"></i><span></span></p>
         </div>
-        <div class="info-stats" id="infoStats"></div>
-        <div class="info-rows" id="infoMeta"></div>
+        <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
 
     </aside>
@@ -410,13 +388,13 @@ a { color:var(--blue); }
 
       <div class="box">
         <h3>Overview</h3>
-        <div class="ov-grid">
-            <div class="ov-box ov-total"><div class="ov-label">Total Residents</div><div class="ov-num"><span id="statResidents">…</span></div></div>
-            <div class="ov-box"><div class="ov-label">Verified SPG</div><div class="ov-num"><span id="statSpg">…</span><i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i></div></div>
-            <div class="ov-box"><div class="ov-label">MFA</div><div class="ov-num"><span id="statMfa">…</span><i class="bi bi-x-circle-fill text-danger" aria-hidden="true"></i></div></div>
-            <div class="ov-box"><div class="ov-label">Undecided</div><div class="ov-num"><span id="statUndecided">…</span><i class="bi bi-question-circle-fill text-warning" aria-hidden="true"></i></div></div>
-            <div class="ov-box"><div class="ov-label">Other</div><div class="ov-num"><span id="statOther">…</span></div></div>
-        </div>
+        <table class="meta"><tbody>
+            <tr><td>Total Residents</td><td id="statResidents">…</td></tr>
+            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>Verified SPG</td><td id="statSpg">…</td></tr>
+            <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
+            <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
+            <tr><td>Other</td><td id="statOther">…</td></tr>
+        </tbody></table>
         <p id="statNote" class="small text-muted mb-0"></p>
       </div>
 
@@ -805,12 +783,43 @@ $(document).ready(function () {
         });
     }
 
-    /* Voting status label under the name ('' when there is none) */
-    function voterHtml(p) {
-        if (p.voter_status === 'Y') return '<span class="info-pill spg"><i class="bi bi-check-circle-fill"></i>SPG</span>';
-        if (p.voter_status === 'N') return '<span class="info-pill mfa"><i class="bi bi-x-circle-fill"></i>MFA</span>';
-        if (p.voter_status === 'U') return '<span class="info-pill und"><i class="bi bi-question-circle-fill"></i>Undecided</span>';
-        return '';
+    /* ── Info panel photo: same fallback chain as the list, but a larger picture ── */
+    const SILHOUETTE = '<svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' +
+        '<circle cx="195" cy="110" r="69" fill="#8f9ac0"/><ellipse cx="195" cy="325" rx="133" ry="118" fill="#8f9ac0"/></svg>';
+
+    window.panelPhotoError = function (img) {
+        const sources = JSON.parse(img.dataset.sources || '[]');
+        const next = parseInt(img.dataset.idx, 10) + 1;
+        if (next < sources.length) {
+            img.dataset.idx = next;
+            img.src = sources[next];
+        } else {
+            img.outerHTML = SILHOUETTE;
+        }
+    };
+
+    function buildPanelPhoto(p) {
+        const sources = p ? getAvatarSources(p) : [];
+        // Larger voter photo first; the small one stays as the next fallback
+        if (p && p.voter_picture) sources.unshift('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=640&h=640');
+        if (!sources.length) return SILHOUETTE;
+        return `<img src="${esc(sources[0])}" alt="" decoding="async" data-idx="0"
+                     data-sources="${esc(JSON.stringify(sources))}" onerror="panelPhotoError(this)">`;
+    }
+
+    function voterTag(p) {
+        const v = {
+            Y: ['bi-check-circle-fill',    'SPG'],
+            N: ['bi-x-circle-fill',        'MFA'],
+            U: ['bi-question-circle-fill', 'Undecided']
+        }[p.voter_status];
+        return v ? `<span class="vs-tag ${p.voter_status}"><i class="bi ${v[0]}"></i>${v[1]}</span>` : '';
+    }
+
+    /* "HOUSEHOLD HEAD" → "Household head" */
+    function sentenceCase(s) {
+        s = String(s ?? '').trim().toLowerCase();
+        return s.charAt(0).toUpperCase() + s.slice(1);
     }
 
     /* ── Overview: total residents + voting status of the listed residents ── */
@@ -836,45 +845,37 @@ $(document).ready(function () {
     function renderInfo(p) {
         const $acts = $('#actRow .act-btn');
 
-        // Border color by voting status (no resident / Undecided / other = gray)
-        $('#infoBox')
-            .toggleClass('vs-spg', !!p && p.voter_status === 'Y')
-            .toggleClass('vs-mfa', !!p && p.voter_status === 'N');
-
         if (!p) {
             toggleActions(false);
-            $('#infoPhoto').empty().css('display', 'none');
+            $('#infoPhoto').html(buildPanelPhoto(null));
+            $('#infoAddr').prop('hidden', true);
             $('#infoName').text(isLoading ? 'Loading…' : 'No resident selected');
-            $('#infoSub, #infoStatus, #infoStats, #infoMeta').empty();
+            $('#infoMeta').empty();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
         }
         $acts.prop('disabled', false).data('id', p.id).attr('data-id', p.id);
 
-        const rel     = (p.relationship ?? '').trim();
-        const isHead  = rel.toUpperCase() === 'HOUSEHOLD HEAD';
-        const age     = (p.age > 0) ? p.age : (calculateAge(p.birthday) ?? '—');
+        const isHead  = (p.relationship ?? '').toUpperCase() === 'HOUSEHOLD HEAD';
+        const age     = (p.age > 0) ? p.age : (calculateAge(p.birthday) ?? '');
+        const bdayTxt = formatBirthdate(p.birthday);
         const remarks = (p.remarks ?? '').trim();
 
-        // Big numbers: age, and received assistance (encoder / admin only)
-        const stats = [['Age', age]];
-        if (canEdit) stats.push(['Received assistance', benefitCounts[p.id] || 0]);
+        const address = formatAddress(p);
 
-        // Detail rows: icon, label, value
         const rows = [
-            ['geo-alt',   'Address',   formatAddress(p)],
-            ['calendar3', 'Birthdate', formatBirthdate(p.birthday) || '—']
+            ['Relationship', esc(sentenceCase(p.relationship) || '—')],
+            ['Birthdate',    esc(bdayTxt || '—')],
+            ['Age',          esc(age !== '' ? age : '—')]
         ];
-        if (!isHead && p.family_head) rows.unshift(['people', 'Family head', p.family_head]);
-        if (remarks) rows.push(['chat-square-text', 'Remarks', remarks]);
+        if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
+        if (!isHead && p.family_head) rows.splice(1, 0, ['Family head', esc(p.family_head)]);
+        if (remarks) rows.push(['Remarks', esc(remarks)]);
 
-        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
+        $('#infoPhoto').html(buildPanelPhoto(p) + voterTag(p));
         $('#infoName').text(buildName(p));
-        $('#infoSub').text(rel ? rel.charAt(0).toUpperCase() + rel.slice(1).toLowerCase() : '');
-        $('#infoStatus').html(voterHtml(p));
-        $('#infoStats').html(stats.map(s => `<div><b>${esc(s[1])}</b><small>${s[0]}</small></div>`).join(''));
-        $('#infoMeta').html(rows.map(r =>
-            `<div class="info-row"><i class="bi bi-${r[0]}" aria-hidden="true"></i><div><small>${r[1]}</small>${esc(r[2])}</div></div>`).join(''));
+        $('#infoAddr').prop('hidden', address === '—').find('span').text(address);
+        $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
 
     function selectResident(id, fromUser) {
