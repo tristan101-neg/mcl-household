@@ -145,8 +145,11 @@ a { color:var(--blue); }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
 /* Selected resident: white panel with the normal border */
-#infoBox { background:#fff; border:1px solid var(--line); border-radius:2px; padding:20px; }
-#infoBox .meta { margin-bottom:0; }
+#infoBox { --pad:20px; background:#fff; border:1px solid var(--line); border-radius:2px; padding:var(--pad); }
+/* Row lines reach both edges of the panel; the text keeps its side space */
+#infoBox .meta { width:calc(100% + 2 * var(--pad)); margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
+#infoBox .meta td:first-child { padding-left:var(--pad); }
+#infoBox .meta td:last-child { padding-right:var(--pad); }
 #infoBox .meta td { border-bottom-color:var(--line); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
 
@@ -242,7 +245,7 @@ a { color:var(--blue); }
     .filter-row { grid-template-columns:1fr 1fr; }
 
     /* Slightly more compact so both fit on screen */
-    #infoBox { padding:16px; }
+    #infoBox { --pad:16px; }
     #infoBox .info-photo { width:72px; height:72px; margin-bottom:10px; }
     .side-stack .meta td { padding:6px 0; }
 }
