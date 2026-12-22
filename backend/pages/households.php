@@ -105,8 +105,8 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: white panel with the normal border */
-#infoBox { --pad:20px; background:#fff; border:1px solid var(--line); border-radius:2px; padding:var(--pad); }
+/* Selected resident: no border; the background follows the voting status */
+#infoBox { --pad:20px; background:#fff; border:0; border-radius:2px; padding:var(--pad); }
 /* Row lines reach both edges of the panel; the text keeps its side space */
 #infoBox .meta { width:calc(100% + 2 * var(--pad)); margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
 #infoBox .meta td:first-child { padding-left:var(--pad); }
@@ -123,11 +123,11 @@ a { color:var(--blue); }
 
 /* Whole panel is filled by voting status, with white text:
    SPG = green, MFA = red, Undecided = amber, no status = gray */
-#infoBox { transition:background .15s, border-color .15s; }
-#infoBox.vs-spg { background:#198754; border-color:#198754; }
-#infoBox.vs-mfa { background:#dc3545; border-color:#dc3545; }
-#infoBox.vs-und { background:#b45309; border-color:#b45309; }
-#infoBox.vs-none { background:#6c757d; border-color:#6c757d; }
+#infoBox { transition:background .15s; }
+#infoBox.vs-spg { background:#198754; }
+#infoBox.vs-mfa { background:#dc3545; }
+#infoBox.vs-und { background:#b45309; }
+#infoBox.vs-none { background:#6c757d; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
