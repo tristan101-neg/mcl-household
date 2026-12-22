@@ -168,6 +168,10 @@ a { color:var(--blue); }
 .info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
+/* Voting status icon right after the photo */
+.info-vote { flex:none; height:36px; display:flex; align-items:center; font-size:1.35rem; line-height:1; }
+.info-vote:empty { display:none; }
+
 /* Photo on the left, three-dot menu in the right corner */
 .info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
 .act-menu { position:relative; margin-left:auto; flex:none; }
@@ -352,6 +356,7 @@ a { color:var(--blue); }
       <div class="box" id="infoBox">
         <div class="info-top">
             <div class="info-photo" id="infoPhoto"></div>
+            <div class="info-vote" id="infoVote"></div>
             <!-- Three-dot menu: the actions show only after it is clicked -->
             <div class="act-menu" id="actRow">
                 <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
@@ -771,11 +776,16 @@ $(document).ready(function () {
         });
     }
 
-    function voterHtml(p) {
-        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success me-1"></i>SPG';
-        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i>MFA';
-        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided';
-        return '—';
+    /* Voting status: icon beside the photo, text in the Voter row */
+    function voterIcon(p) {
+        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success" role="img" title="SPG" aria-label="SPG"></i>';
+        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger" role="img" title="MFA" aria-label="MFA"></i>';
+        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning" role="img" title="Undecided" aria-label="Undecided"></i>';
+        return '';
+    }
+
+    function voterText(p) {
+        return { Y: 'SPG', N: 'MFA', U: 'Undecided' }[p.voter_status] || '—';
     }
 
     /* ── Overview: total residents + voting status of the listed residents ── */
@@ -809,6 +819,7 @@ $(document).ready(function () {
         if (!p) {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
+            $('#infoVote').empty();
             $('#infoName').text(isLoading ? 'Loading…' : 'No resident selected');
             $('#infoMeta').empty();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
@@ -828,13 +839,14 @@ $(document).ready(function () {
         const rows = [
             ['Address',   esc(formatAddress(p))],
             ['Birthdate', bdayHtml],
-            ['Voter',     voterHtml(p)]
+            ['Voter',     voterText(p)]
         ];
         if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
         if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
         if (remarks) rows.push(['Remarks', esc(remarks)]);
 
         $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
+        $('#infoVote').html(voterIcon(p));
         $('#infoName').text(buildName(p));
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
