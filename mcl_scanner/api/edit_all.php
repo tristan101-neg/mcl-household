@@ -21,6 +21,15 @@ if (isset($_GET['fields']) || isset($_GET['saveall'])) {
 
         if (isset($_GET['fields'])) {
             $p = mcl_person($row, $cols);
+            // Name above the photo: from the same columns as the name boxes (LAST, FIRST MIDDLE EXT).
+            // Only when first and last name are both empty: the saved full name.
+            $np = [];
+            foreach (['Last Name', 'First Name', 'Middle Name', 'Name Ext'] as $lb) {
+                $col = mcl_pick($cols, MCL_FORM[$lb]);
+                $np[$lb] = $col === null ? '' : trim((string)($row[$col] ?? ''));
+            }
+            if ($np['Last Name'] !== '' || $np['First Name'] !== '')
+                $p['name'] = trim(preg_replace('/\s+/', ' ', $np['Last Name'] . ', ' . $np['First Name'] . ' ' . $np['Middle Name'] . ' ' . $np['Name Ext']), ' ,');
             $out = [];
             foreach ($defs as $d) { $d['value'] = mcl_formValue($d, $row[$d['col']] ?? null); $out[] = $d; }
             mcl_out(['ok' => true, 'person' => ['id' => $p['id'], 'name' => $p['name'], 'photos' => $p['photos'], 'photoAlt' => $p['photoAlt']],
