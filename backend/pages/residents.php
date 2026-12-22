@@ -129,14 +129,9 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: small photo + name, three number boxes, then the details */
-#infoBox { position:relative; background:#fff; border:1px solid var(--line); border-radius:2px; padding:0; margin-bottom:0; }
-#infoBox .meta { width:100%; margin:0; }
-/* Row lines reach both edges of the panel; the text keeps its 20px space */
-#infoBox .meta td { padding-top:11px; padding-bottom:11px; }
-#infoBox .meta td:first-child { padding-left:20px; }
-#infoBox .meta td:last-child { padding-right:20px; }
-#infoBox .meta td:last-child { font-weight:500; }
+/* Selected resident: white panel with the normal border */
+#infoBox { background:#fff; border:1px solid var(--line); border-radius:2px; padding:20px; margin-bottom:0; }
+#infoBox .meta { margin-bottom:0; }
 #infoBox .meta td { border-bottom-color:var(--line); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
 
@@ -166,25 +161,13 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-/* Top of the info panel: photo | name + address | three-dot menu */
-.info-top { display:flex; align-items:flex-start; gap:12px; padding:20px; }
-.info-photo { width:72px; height:72px; flex:none; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+/* Photo above the name in the info panel */
+.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
-.info-id { flex:1 1 auto; min-width:0; }
-#infoBox .info-id h3 { margin:0; font-size:.92rem; line-height:1.3; }
-.info-addr { font-size:.78rem; line-height:1.4; margin-top:2px; color:var(--muted); overflow-wrap:anywhere; }
-.info-addr:empty { display:none; }
 
-/* Number boxes: Age | Received | Voter */
-.info-stats { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); border-top:1px solid var(--line); border-bottom:1px solid var(--line); text-align:center; font-size:.78rem; color:var(--muted); }
-.info-stats:empty { display:none; }
-.info-stats > div { padding:10px 4px; }
-.info-stats > div + div { border-left:1px solid var(--line); }
-.info-stats b { display:block; font-size:1.15rem; font-weight:700; line-height:1.4; color:var(--ink); font-variant-numeric:tabular-nums; }
-
-/* Three-dot menu */
-.act-menu { position:relative; flex:none; }
-.side:has(.act-dots[aria-expanded="true"]), .side-stack:has(.act-dots[aria-expanded="true"]) { overflow:visible; }   /* open menu is never cut off */
+/* Photo on the left, three-dot menu in the right corner */
+.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.act-menu { position:relative; margin-left:auto; flex:none; }
 .act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
 .act-dots:disabled { opacity:.35; cursor:default; }
@@ -314,7 +297,9 @@ a { color:var(--blue); }
     .side-stack > .side { position:static; flex:none; max-height:none; overflow:visible; }
 
     /* Slightly more compact so both fit on screen */
-    .side-stack .side-ov .meta td { padding:6px 0; }
+    .side-stack #infoBox { padding:16px; }
+    .side-stack .info-photo { width:72px; height:72px; margin-bottom:10px; }
+    .side-stack .meta td { padding:6px 0; }
 
     .filter-row { grid-template-columns:1fr 1fr; }
 }
@@ -364,10 +349,6 @@ a { color:var(--blue); }
       <div class="box" id="infoBox">
         <div class="info-top">
             <div class="info-photo" id="infoPhoto"></div>
-            <div class="info-id">
-                <h3 id="infoName">No resident selected</h3>
-                <div class="info-addr" id="infoAddr"></div>
-            </div>
             <!-- Three-dot menu: the actions show only after it is clicked -->
             <div class="act-menu" id="actRow">
                 <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
@@ -381,7 +362,7 @@ a { color:var(--blue); }
                 </div>
             </div>
         </div>
-        <div class="info-stats" id="infoStats"></div>
+        <h3 id="infoName">No resident selected</h3>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
 
@@ -786,6 +767,13 @@ $(document).ready(function () {
         });
     }
 
+    function voterHtml(p) {
+        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success me-1"></i>SPG';
+        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i>MFA';
+        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided';
+        return '—';
+    }
+
     /* ── Overview: total residents + voting status of the listed residents ── */
     function updateOverview(rows) {
         let y = 0, n = 0, u = 0, o = 0;
@@ -818,13 +806,10 @@ $(document).ready(function () {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text('No resident selected');
-            $('#infoAddr, #infoStats').empty();
             $('#infoMeta').empty();
-            $('#actRow').hide();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
         }
-        $('#actRow').show();
         $acts.prop('disabled', false).data('id', p.id).attr('data-id', p.id);
 
         const isHead  = (p.relationship ?? '').toUpperCase() === 'HOUSEHOLD HEAD';
@@ -832,24 +817,21 @@ $(document).ready(function () {
         const bdayTxt = formatBirthdate(p.birthday);
         const remarks = (p.remarks ?? '').trim();
 
-        // Number boxes: Age | Received (encoder / admin) | Voter
-        const voter = {
-            Y: ['<i class="bi bi-check-circle-fill text-success"></i>',    'SPG'],
-            N: ['<i class="bi bi-x-circle-fill text-danger"></i>',         'MFA'],
-            U: ['<i class="bi bi-question-circle-fill text-warning"></i>', 'Undecided']
-        }[p.voter_status] || ['—', 'Voter'];
-        const stats = [[age !== '' ? esc(age) : '—', 'Age']];
-        if (canEdit) stats.push([esc(benefitCounts[p.id] || 0), 'Received']);
-        stats.push(voter);
-        $('#infoStats').html(stats.map(x => `<div><b>${x[0]}</b>${x[1]}</div>`).join(''));
+        // Birthdate, then a comma and the age (e.g. "Jan 5, 1990, 34")
+        const bdayHtml = [bdayTxt, age !== '' ? String(age) : '']
+            .filter(Boolean).map(esc).join(' : ') || '—';
 
-        const rows = [['Birthdate', esc(bdayTxt || '—')]];
+        const rows = [
+            ['Address',   esc(formatAddress(p))],
+            ['Birthdate', bdayHtml],
+            ['Voter',     voterHtml(p)]
+        ];
+        if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
         if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
         if (remarks) rows.push(['Remarks', esc(remarks)]);
 
-        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 44)).css('display', 'flex');
+        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
         $('#infoName').text(buildName(p));
-        $('#infoAddr').text(formatAddress(p));
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
 
