@@ -277,7 +277,7 @@ a { color:var(--blue); }
                 </div>
             </div>
         </div>
-        <h3 id="infoName">No resident selected</h3>
+        <h3 id="infoName">Loading…</h3>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
     </aside>
@@ -287,12 +287,12 @@ a { color:var(--blue); }
       <div class="box">
         <h3>Overview</h3>
         <table class="meta"><tbody>
-            <tr><td>Residents</td><td id="statResidents">0</td></tr>
-            <tr><td>Households</td><td id="statHouseholds">0</td></tr>
-            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>Verified SPG</td><td id="statSpg">0</td></tr>
-            <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">0</td></tr>
-            <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">0</td></tr>
-            <tr><td>Other</td><td id="statOther">0</td></tr>
+            <tr><td>Residents</td><td id="statResidents">…</td></tr>
+            <tr><td>Households</td><td id="statHouseholds">…</td></tr>
+            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>Verified SPG</td><td id="statSpg">…</td></tr>
+            <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
+            <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
+            <tr><td>Other</td><td id="statOther">…</td></tr>
         </tbody></table>
       </div>
     </aside>
@@ -887,7 +887,12 @@ $(document).ready(function () {
             error: function (xhr, status) {
                 if (status === 'abort') return;
                 console.error('AJAX ERROR:', xhr.responseText);
-                if (allResidents === null) $('#hhTable td.dt-empty').text('Could not load the list. Please refresh the page.');
+                if (allResidents !== null) return;   // the list on screen is still usable
+                $('#hhTable td.dt-empty').text(xhr.status === 401
+                    ? 'Your session has ended. Please log in again.'
+                    : 'Could not load the list. Please refresh the page.');
+                $('#infoName').text('No resident selected');
+                $('#statResidents, #statHouseholds, #statSpg, #statMfa, #statUndecided, #statOther').text('—');
             }
         });
     }
