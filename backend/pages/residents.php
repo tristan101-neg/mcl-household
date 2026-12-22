@@ -138,10 +138,11 @@ a { color:var(--blue); }
 #infoBox .meta td { border-bottom-color:var(--line); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
 
-/* Panel border follows the voting status: SPG = green, MFA = red, anything else = gray */
-#infoBox { transition:border-color .15s; }
-#infoBox.vs-spg { border-color:#198754; }
-#infoBox.vs-mfa { border-color:var(--red); }
+/* Voting Status row: solid background + white text. SPG = green, MFA = red, Undecided = amber */
+#infoBox .meta tr.vs td { color:#fff; font-weight:600; }
+#infoBox .meta tr.vs-spg td { background:#198754; border-bottom-color:#198754; }
+#infoBox .meta tr.vs-mfa td { background:#dc3545; border-bottom-color:#dc3545; }
+#infoBox .meta tr.vs-und td { background:#b45309; border-bottom-color:#b45309; }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -772,11 +773,14 @@ $(document).ready(function () {
     }
 
     function voterHtml(p) {
-        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success me-1"></i>SPG';
-        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i>MFA';
-        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided';
+        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill me-1"></i>SPG';
+        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill me-1"></i>MFA';
+        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill me-1"></i>Undecided';
         return '—';
     }
+
+    // Background class of the Voting Status row (no status = plain row)
+    const voterRowClass = p => ({ Y: 'vs vs-spg', N: 'vs vs-mfa', U: 'vs vs-und' }[p.voter_status] || '');
 
     /* ── Overview: total residents + voting status of the listed residents ── */
     function updateOverview(rows) {
@@ -801,11 +805,6 @@ $(document).ready(function () {
     function renderInfo(p) {
         const $acts = $('#actRow .act-btn');
 
-        // Border color by voting status (no resident / Undecided / other = gray)
-        $('#infoBox')
-            .toggleClass('vs-spg', !!p && p.voter_status === 'Y')
-            .toggleClass('vs-mfa', !!p && p.voter_status === 'N');
-
         if (!p) {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
@@ -828,7 +827,7 @@ $(document).ready(function () {
         const rows = [
             ['Address',   esc(formatAddress(p))],
             ['Birthdate', bdayHtml],
-            ['Voting Status',     voterHtml(p)]
+            ['Voting Status', voterHtml(p), voterRowClass(p)]
         ];
         if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
         if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
@@ -836,7 +835,7 @@ $(document).ready(function () {
 
         $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
         $('#infoName').text(buildName(p));
-        $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
+        $('#infoMeta').html(rows.map(r => `<tr class="${r[2] || ''}"><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
 
     function selectResident(id, fromUser) {
