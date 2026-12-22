@@ -146,7 +146,7 @@ a { color:var(--blue); }
 
 /* Selected resident: white panel with the normal border */
 #infoBox { background:#fff; border:1px solid var(--line); border-radius:2px; padding:20px; }
-#infoBox .meta { margin-bottom:18px; }
+#infoBox .meta { margin-bottom:0; }
 #infoBox .meta td { border-bottom-color:var(--line); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
 
@@ -181,26 +181,24 @@ a { color:var(--blue); }
 .info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
-/* Action buttons: 3 per row */
-.act-row { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
-.act-row .s-btn { padding:10px 0; font-size:1.1rem; }
-.act-row .s-btn:only-child { grid-column:1 / -1; }
-
-/* Action buttons: filled, darker on hover.
-   View = blue, Edit = yellow, Records = teal, Members = gray, Delete = red, Household = dark */
-.s-btn.viewBtn            { background:var(--blue); border-color:var(--blue); color:#fff; }
-.s-btn.editBtn            { background:#ffc107;     border-color:#ffc107;     color:#1e1e1e; }
-.s-btn.recordsBtn         { background:#0aa2c0;     border-color:#0aa2c0;     color:#fff; }
-.s-btn.membersBtn         { background:var(--muted); border-color:var(--muted); color:#fff; }
-.s-btn.deleteBtn          { background:var(--red);  border-color:var(--red);  color:#fff; }
-.s-btn.deleteHouseholdBtn { background:var(--ink);  border-color:var(--ink);  color:#fff; }
-
-.s-btn.viewBtn:hover:not(:disabled)            { background:#1a23c9; border-color:#1a23c9; color:#fff; }
-.s-btn.editBtn:hover:not(:disabled)            { background:#d39e00; border-color:#d39e00; color:#1e1e1e; }
-.s-btn.recordsBtn:hover:not(:disabled)         { background:#088298; border-color:#088298; color:#fff; }
-.s-btn.membersBtn:hover:not(:disabled)         { background:#4a4945; border-color:#4a4945; color:#fff; }
-.s-btn.deleteBtn:hover:not(:disabled)          { background:#c40f0f; border-color:#c40f0f; color:#fff; }
-.s-btn.deleteHouseholdBtn:hover:not(:disabled) { background:#000;    border-color:#000;    color:#fff; }
+/* Photo on the left, three-dot menu in the right corner */
+.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.act-menu { position:relative; margin-left:auto; flex:none; }
+.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
+.act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
+.act-dots:disabled { opacity:.35; cursor:default; }
+.act-list { position:absolute; top:calc(100% + 4px); right:0; z-index:20; min-width:170px; background:#fff; border:1px solid var(--line); border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
+.act-list[hidden] { display:none; }
+.act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
+.act-item:last-child { border-bottom:0; }
+.act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
+.act-item i { font-size:1.05rem; line-height:1; flex:none; }
+.act-item.viewBtn i            { color:var(--blue); }
+.act-item.editBtn i            { color:#d39e00; }
+.act-item.recordsBtn i         { color:#0aa2c0; }
+.act-item.membersBtn i         { color:var(--muted); }
+.act-item.deleteBtn,
+.act-item.deleteHouseholdBtn   { color:var(--red); }
 
 /* DataTables controls: flat */
 .dt-container .form-select, .dt-container .form-control { border-radius:0; }
@@ -251,7 +249,6 @@ a { color:var(--blue); }
     #infoBox { padding:16px; }
     #infoBox .info-photo { width:72px; height:72px; margin-bottom:10px; }
     .side-stack .meta td { padding:6px 0; }
-    #infoBox .meta { margin-bottom:12px; }
 }
 /* Mobile: filter, profile, overview, then the list (not sticky) */
 @media (max-width:767px) {
@@ -295,21 +292,27 @@ a { color:var(--blue); }
     <!-- ===== MIDDLE: selected resident ===== -->
     <aside class="side">
       <div class="box" id="infoBox">
-        <div class="info-photo" id="infoPhoto"></div>
+        <div class="info-top">
+            <div class="info-photo" id="infoPhoto"></div>
+            <!-- Three-dot menu: the actions show only after it is clicked -->
+            <div class="act-menu" id="actRow">
+                <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
+                <div class="act-list" id="actList" hidden>
+                    <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
+                    <?php if ($canEdit): ?>
+                    <button type="button" class="act-btn act-item editBtn" disabled><i class="bi bi-pen"></i>Edit</button>
+                    <button type="button" class="act-btn act-item recordsBtn" disabled><i class="bi bi-clock-history"></i>Assistance Records</button>
+                    <button type="button" class="act-btn act-item membersBtn" disabled><i class="bi bi-people"></i>Members / Set Head</button>
+                    <?php endif; ?>
+                    <?php if ($isAdmin): ?>
+                    <button type="button" class="act-btn act-item deleteBtn" disabled><i class="bi bi-trash3"></i>Delete Resident</button>
+                    <button type="button" class="act-btn act-item deleteHouseholdBtn" disabled style="display:none;"><i class="bi bi-house-x"></i>Delete Entire Household</button>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
         <h3 id="infoName">No resident selected</h3>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
-        <div class="act-row" id="actRow">
-            <button type="button" class="s-btn act-btn viewBtn" title="View" aria-label="View" disabled><i class="bi bi-eye"></i></button>
-            <?php if ($canEdit): ?>
-            <button type="button" class="s-btn act-btn editBtn" title="Edit" aria-label="Edit" disabled><i class="bi bi-pen"></i></button>
-            <button type="button" class="s-btn act-btn recordsBtn" title="Assistance Records" aria-label="Assistance Records" disabled><i class="bi bi-clock-history"></i></button>
-            <button type="button" class="s-btn act-btn membersBtn" title="Members / Set Head" aria-label="Members" disabled><i class="bi bi-people"></i></button>
-            <?php endif; ?>
-            <?php if ($isAdmin): ?>
-            <button type="button" class="s-btn act-btn deleteBtn" title="Delete Resident" aria-label="Delete Resident" disabled><i class="bi bi-trash3"></i></button>
-            <button type="button" class="s-btn act-btn deleteHouseholdBtn" title="Delete Entire Household" aria-label="Delete Entire Household" disabled style="display:none;"><i class="bi bi-house-x"></i></button>
-            <?php endif; ?>
-        </div>
       </div>
     </aside>
 
@@ -571,9 +574,11 @@ $(document).ready(function () {
 
     /* Ascending order by name (A → Z, accent and case insensitive) */
     function sortByNameAsc(rows) {
-        return rows.slice().sort((a, b) =>
-            buildName(a).localeCompare(buildName(b), 'en', { sensitivity: 'base' })
-        );
+        // Names are built once and compared with one collator, so long lists stay fast
+        const cmp = new Intl.Collator('en', { sensitivity: 'base' }).compare;
+        return rows.map(p => [buildName(p), p])
+            .sort((a, b) => cmp(a[0], b[0]))
+            .map(x => x[1]);
     }
 
     /* ── Avatar fallback chain: voter photo → uploaded photo → placeholder ── */
@@ -721,6 +726,7 @@ $(document).ready(function () {
             .toggleClass('vs-mfa', !!p && p.voter_status === 'N');
 
         if (!p) {
+            toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text('No resident selected');
             $('#infoMeta').empty();
@@ -915,10 +921,11 @@ $(document).ready(function () {
             data: {
                 q:            serverTerm(clauses),
                 municipality: $('#municipalityFilter').val(),
-                barangay:     $('#barangayFilter').val()
+                barangay:     $('#barangayFilter').val(),
+                all:          1   // every match, no 200 limit
             },
             success: function (data, status, xhr) {
-                // The API sends X-Total-Count only when the list was capped
+                // The API sends X-Total-Count only when the list was capped (not with all=1)
                 serverTotal = parseInt(xhr.getResponseHeader('X-Total-Count') || '0', 10) || 0;
                 // Filter, then list A → Z so the first resident in order is shown first
                 currentData = sortByNameAsc((data || []).filter(p => matchesQuery(p, clauses)));
@@ -973,6 +980,20 @@ $(document).ready(function () {
     function openModal(modalId, contentId, url) {
         window.openInModal(url, modalId, contentId);
     }
+
+    /* ── Three-dot menu ──────────────────────────────── */
+    function toggleActions(open) {
+        $('#actList').prop('hidden', !open);
+        $('#actDots').attr('aria-expanded', open ? 'true' : 'false');
+    }
+    $('#actDots').on('click', function () { toggleActions($('#actList').prop('hidden')); });
+    // Close after picking an action, clicking elsewhere, or pressing Esc
+    $(document).on('click', function (e) {
+        if (!$(e.target).closest('#actDots').length) toggleActions(false);
+    });
+    $(document).on('keydown', function (e) {
+        if (e.key === 'Escape' && !$('#actList').prop('hidden')) { toggleActions(false); $('#actDots').trigger('focus'); }
+    });
 
     /* ── Button handlers (panel buttons act on the selected resident) ── */
     $(document).on('click', '.viewBtn', function () {
