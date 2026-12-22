@@ -161,6 +161,9 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
 ?>
 
 <style>
+/* This window takes up to 90% of the screen width (whichever modal it is opened in) */
+.modal-dialog:has(#benefitForm) { max-width:90%; margin-left:auto; margin-right:auto; }
+
 #benefitForm .form-control,
 #benefitForm .form-select { margin: 0; border: none; box-shadow: none; border-radius: 0; }
 #benefitForm .form-control:focus,
