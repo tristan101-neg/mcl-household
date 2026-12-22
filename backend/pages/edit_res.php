@@ -126,10 +126,10 @@ a { color:var(--blue); }
 /* Whole panel is filled by voting status, with white text:
    SPG = green, MFA = red, Undecided = amber, no status = gray */
 #infoBox { transition:background .15s; }
-#infoBox.vs-spg { background:#198754; }
-#infoBox.vs-mfa { background:#dc3545; }
-#infoBox.vs-und { background:#b45309; }
-#infoBox.vs-none { background:#6c757d; }
+#infoBox.vs-spg { background:#146c43; }
+#infoBox.vs-mfa { background:#b02a37; }
+#infoBox.vs-und { background:#9a4a06; }
+#infoBox.vs-none { background:#495057; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
