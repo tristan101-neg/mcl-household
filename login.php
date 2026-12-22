@@ -1,7 +1,9 @@
 <?php
-// index.php — Eastern Samar Household landing page
+// login.php — Eastern Samar Household landing page (index.php sends visitors here)
 
 $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+require_once __DIR__ . '/includes/site_content.php';
+$pdo = null;
 $stats = ['Households' => 0, 'Residents' => 0, 'Assistance Received' => 0];
 try {
     require_once __DIR__ . '/includes/config.php';
@@ -14,34 +16,9 @@ try {
 }
 $maxStat = max(1, ...array_values($stats));
 
-// Finds assets/lip/img-N.* so the file extension doesn't matter (.jpg/.png/.webp)
-$imgFor = function ($n) {
-    $f = glob(__DIR__ . "/assets/lip/img-$n.*");
-    return $f ? 'assets/lip/' . basename($f[0]) : '';
-};
-
-// "In the community" highlights: [title, description, facebook link]
-// Order matches assets/lip/img-1 ... img-6
-$highlights = [
-  ['Conversion of Eastern Samar Provincial Hospital (ESPH) to tertiary hospital',
-   'Matagumpay na naaprubahan ng Committee on Health sa Kongreso ang ating panukalang batas na naglalayong gawing isang tertiary hospital ang Eastern Samar Provincial Hospital (ESPH) at tatawaging Eastern Samar Training and Regional Medical Center.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid0J43eqvgDL5EK9ogJC79jgJn9N6taxkkDUMwuiMAvKPtXZaoBwBAZAGMYFACGSzdel'],
-  ['Scholarship Grant sa ilalim ng SMART grant program ng CHED',
-   'Nais kong batiin at pasalamatan si Shyla Karylie Cabrera sa kanyang obra na ibinigay sa akin, isang 3rd-year Political Science student sa Eastern Samar State University.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid034DMHj7DUnqgTotkrMx1fLyaC5DWZgJy58388rzkeNziDgDojv1wcugjJfP7wPM2Fl'],
-  ['Maslog, Eastern Samar Medical Outreach',
-   'Katuwang and 1Life, DOH, at ang LGU Maslog, sa ika-9 na araw, dumayo tayo sa bayan ng Maslog, 352 po na ating mga kababayan doon ang nabigyan ng libreng serbisyo medical.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid0mzPyWugMYorVyvzsYSUFjKPJzPMbb6Es7MC9VfNDjMAepM9CCiBzBtiue929ngUxl'],
-  ['Balangkayan, Eastern Samar construction of seawall',
-   'Pinangunahan natin ang ginawang Groundbreaking Ceremony sa bayan ng Balangkayan, Eastern Samar para sa construction of seawall na may habang 356.317 meters at nagkakahalaga ng ₱50-Million.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid0Z3goZ1Gfn4HqyVqsscyF1P4aWdGPQrf9Mq12KhzctjczxLPhEDvD7yYkL6YoiUvHl'],
-  ['Pagbibigay Pugay sa mga Atletang Estehanon',
-   'Binigyang pugay natin ang ating mga kampeon sa EVRAA 2024, ang team ng Kidlat Este Football (Secondary Boys) at Futsal (Secondary Girls) na parehong nagmula sa Taft National Highschool. Nag host tayo ng lunch sa kanila at binigyan ng Certificate of Appreciation bilang pagkilala sa kanilang pagpupunyagi. Saludo ako sa inyong lahat!',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid02JaJAQqqd4P99v5GM8K7uCaqMqAtVt24r7C44iQrMQbCYochkL4VQ66Ny4EYYorBnl'],
-  ['Tulong Pinansyal 1300+ na mga Benepisyaryo sa Bayan ng Oras',
-   'Katuwang ang Department of Social Welfare and Development (DSWD), matagumpay po nating naipamahagi ang tulong pinansyal para sa mahigit 1300 na mga benepisyaryo sa bayan ng Oras, Eastern Samar. Ang bawat isa ay nakatanggap ng ₱3,000 halaga ng ayuda na pinondohan ng ating tanggapan.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid0fGqxVEBMty2DERz42ouTCG5NC2XtDs18yTKq6juCbMs4h3961mbGK1DYUcZcE7SKl'],
-];
+// "In the community" posts: the first 6 visible ones from Website Content (backend/pages/website_content.php).
+// All visible posts are on records.php. No database → the built-in posts in includes/site_content.php.
+$highlights = siteHighlights($pdo, true, 6);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -115,13 +92,13 @@ h2.sec { font-size:1.35rem; font-weight:600; margin:0 0 16px; line-height:1.2; }
 .pat figcaption { margin-top:8px; font-size:.75rem; color:var(--muted); }
 
 /* Community highlight cards (clickable -> Facebook post) */
-a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration:none; transition:border-color .15s; }
+.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration:none; transition:border-color .15s; }
 .pat.news img { height:220px; background:#f1f1f1; }
 .pat.news strong { display:block; margin-top:10px; font-size:.9rem; line-height:1.3; }
 .pat.news p { margin-top:6px; font-size:.78rem; color:var(--muted); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .pat.news .more { display:block; margin-top:auto; padding-top:8px; padding-right:12px; text-align:right; font-size:1.1rem; color:var(--blue); transition:transform .15s; }
 .pat.news:hover .more { transform:translateX(4px); }
-.pat.news:hover { border-color:var(--blue); }
+a.pat.news:hover { border-color:var(--blue); }
 
 .map-box { border:1px solid var(--line); overflow:hidden; }
 
@@ -357,20 +334,21 @@ a.pat.news { display:flex; flex-direction:column; color:inherit; text-decoration
             </div>
 
             <!-- ===== In the community (click a card -> opens its Facebook post) ===== -->
+            <?php if ($highlights): ?>
             <div class="block" id="gallery">
                 <h2 class="sec">Leading with integrity and passion</h2>
                 <div class="pat-grid">
-                    <?php foreach ($highlights as $i => $h): ?>
-                    <a class="pat news" href="<?= $e($h[2]) ?>" target="_blank" rel="noopener">
-                        <img src="<?= $e($imgFor($i + 1)) ?>" alt="<?= $e($h[0]) ?>" loading="lazy">
-                        <strong><?= $e($h[0]) ?></strong>
-                        <p><?= $e($h[1]) ?></p>
-                        <span class="more"><i class="bi bi-arrow-right"></i></span>
-                    </a>
+                    <?php foreach ($highlights as $h): $link = trim((string)$h['link_url']); $img = ltrim((string)$h['image_path'], '/'); ?>
+                    <?php if ($link !== ''): ?><a class="pat news" href="<?= $e($link) ?>" target="_blank" rel="noopener"><?php else: ?><div class="pat news"><?php endif; ?>
+                        <?php if ($img !== ''): ?><img src="<?= $e($img) ?>" alt="<?= $e($h['title']) ?>" loading="lazy"><?php endif; ?>
+                        <strong><?= $e($h['title']) ?></strong>
+                        <p><?= $e($h['description']) ?></p>
+                        <?php if ($link !== ''): ?><span class="more"><i class="bi bi-arrow-right"></i></span></a><?php else: ?></div><?php endif; ?>
                     <?php endforeach; ?>
                 </div>
                 <a href="records.php" class="btn alt" style="margin-top:18px;">View all records</a>
             </div>
+            <?php endif; ?>
 
             <div class="block" id="services">
                 <h2 class="sec">Social Services Offered</h2>
