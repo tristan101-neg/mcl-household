@@ -18,14 +18,20 @@ if (isset($_GET['fields']) || isset($_GET['saveall'])) {
         $row = mcl_loadRow($db, $pid);
         if (!$row) mcl_out(['ok' => false, 'msg' => 'This record was not found. It may have been deleted.'], 404);
         $defs = mcl_fieldDefs($db);
+        // Fullname: first box. Typed → saved as typed; only the name boxes changed → rebuilt from them (see Save).
+        $fullCol = mcl_pick($cols, ['fullname', 'full_name', 'name']);
+        if ($fullCol !== null) {
+            $max = 0;
+            foreach ($db->query('SHOW COLUMNS FROM ' . mcl_q(MCL_TABLE)) as $c)
+                if ($c['Field'] === $fullCol && preg_match('/char\((\d+)\)/i', (string)$c['Type'], $m)) $max = (int)$m[1];
+            $full = ['col' => $fullCol, 'label' => 'Fullname', 'null' => false, 'kind' => 'text', 'max' => $max, 'opts' => null, 'dateCol' => false,
+                     'wide' => true, 'ro' => mcl_isGenerated($db, $fullCol)];   // view only when the database fills it in by itself
+            array_unshift($defs, $full);
+        }
 
         if (isset($_GET['fields'])) {
             $p = mcl_person($row, $cols);
             $out = [];
-            // Fullname: first box, view only. It is rebuilt from the name boxes when you save.
-            $fc = mcl_pick($cols, ['fullname', 'full_name', 'name']);
-            if ($fc !== null) $out[] = ['col' => $fc, 'label' => 'Fullname', 'null' => true, 'kind' => 'text', 'max' => 0, 'opts' => null, 'dateCol' => false,
-                                        'ro' => true, 'value' => trim((string)($row[$fc] ?? ''))];
             foreach ($defs as $d) { $d['value'] = mcl_formValue($d, $row[$d['col']] ?? null); $out[] = $d; }
             mcl_out(['ok' => true, 'person' => ['id' => $p['id'], 'name' => $p['name'], 'photos' => $p['photos'], 'photoAlt' => $p['photoAlt']],
                      'fields' => $out, 'photo' => mcl_pick($cols, MCL_PIC_CANDS) !== null && mcl_picWritable()]);
@@ -37,7 +43,7 @@ if (isset($_GET['fields']) || isset($_GET['saveall'])) {
         $in = json_decode((string)($_POST['f'] ?? ''), true);
         if (!is_array($in)) $in = [];                                                // photo-only update: password checked, nothing else
         $byCol = [];
-        foreach ($defs as $d) $byCol[$d['col']] = $d;
+        foreach ($defs as $d) if (empty($d['ro'])) $byCol[$d['col']] = $d;
 
         $set = []; $args = []; $labels = []; $bdChanged = null;
         foreach ($in as $col => $val) {
@@ -46,6 +52,7 @@ if (isset($_GET['fields']) || isset($_GET['saveall'])) {
             $val = trim(str_replace("\r\n", "\n", (string)$val));
             if ($val === mcl_formValue($d, $row[$col] ?? null)) continue;            // unchanged
             $bad = fn($m) => mcl_out(['ok' => false, 'msg' => $d['label'] . ': ' . $m], 400);
+            if ($col === $fullCol && $val === '') $bad('please do not leave it empty.');
             $store = $val;
             switch ($d['kind']) {
                 case 'date':
@@ -84,8 +91,8 @@ if (isset($_GET['fields']) || isset($_GET['saveall'])) {
             $set[] = mcl_q($ageCol) . ' = ?'; $args[] = (new DateTime($bdChanged))->diff(new DateTime('today'))->y;
         }
         // A name part changed → rebuild the full name (LAST, FIRST MIDDLE EXT), which search and the lists use
-        $fullCol = mcl_pick($cols, ['fullname', 'full_name', 'name']);
-        if ($fullCol && !isset($byCol[$fullCol]) && !mcl_isGenerated($db, $fullCol)) {
+        // (when Fullname itself was typed, that is what is saved)
+        if ($fullCol && isset($byCol[$fullCol])) {
             $part = []; $nameChanged = false;
             foreach (['Last Name', 'First Name', 'Middle Name', 'Name Ext'] as $lb) {
                 $col = mcl_pick($cols, MCL_FORM[$lb]);
@@ -95,8 +102,10 @@ if (isset($_GET['fields']) || isset($_GET['saveall'])) {
             if ($nameChanged) {
                 if ($part['Last Name'] === '' || $part['First Name'] === '')
                     mcl_out(['ok' => false, 'msg' => 'Please fill in both the first name and the last name.'], 400);
-                $set[] = mcl_q($fullCol) . ' = ?';
-                $args[] = trim(preg_replace('/\s+/', ' ', $part['Last Name'] . ', ' . $part['First Name'] . ' ' . $part['Middle Name'] . ' ' . $part['Name Ext']));
+                if (!in_array('Fullname', $labels, true)) {
+                    $set[] = mcl_q($fullCol) . ' = ?';
+                    $args[] = trim(preg_replace('/\s+/', ' ', $part['Last Name'] . ', ' . $part['First Name'] . ' ' . $part['Middle Name'] . ' ' . $part['Name Ext']));
+                }
             }
         }
         if (!$set) mcl_out(['ok' => true, 'changed' => [], 'msg' => 'No changes.']);
