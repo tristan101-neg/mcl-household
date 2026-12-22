@@ -284,7 +284,7 @@ a.pat.news:hover { border-color:var(--blue); }
     </div>
     <div class="subbar">
         <div class="wrap">
-            <a href="#top">Household</a>
+            <a href="#top">Home</a>
             <span class="nav-sp"></span>
             <a href="records.php">Track Record</a>
             <a href="services.php">Services</a>
