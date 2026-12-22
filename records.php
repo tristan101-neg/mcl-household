@@ -3,38 +3,15 @@
 
 $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 
-// Finds assets/lip/img-N.* so the file extension doesn't matter (.jpg/.png/.webp)
-$imgFor = function ($n) {
-    $f = glob(__DIR__ . "/assets/lip/img-$n.*");
-    return $f ? 'assets/lip/' . basename($f[0]) : '';
-};
-
-// 1) Highlights (same as index.php): [title, description, facebook link]
-//    Order matches assets/lip/img-1 ... img-6. Click a card -> opens the Facebook post.
-$highlights = [
-  ['Conversion of Eastern Samar Provincial Hospital (ESPH) to tertiary hospital',
-   'Matagumpay na naaprubahan ng Committee on Health sa Kongreso ang ating panukalang batas na naglalayong gawing isang tertiary hospital ang Eastern Samar Provincial Hospital (ESPH) at tatawaging Eastern Samar Training and Regional Medical Center.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid0J43eqvgDL5EK9ogJC79jgJn9N6taxkkDUMwuiMAvKPtXZaoBwBAZAGMYFACGSzdel'],
-  ['Scholarship Grant sa ilalim ng SMART grant program ng CHED',
-   'Nais kong batiin at pasalamatan si Shyla Karylie Cabrera sa kanyang obra na ibinigay sa akin, isang 3rd-year Political Science student sa Eastern Samar State University.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid034DMHj7DUnqgTotkrMx1fLyaC5DWZgJy58388rzkeNziDgDojv1wcugjJfP7wPM2Fl'],
-  ['Maslog, Eastern Samar Medical Outreach',
-   'Katuwang and 1Life, DOH, at ang LGU Maslog, sa ika-9 na araw, dumayo tayo sa bayan ng Maslog, 352 po na ating mga kababayan doon ang nabigyan ng libreng serbisyo medical.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid0mzPyWugMYorVyvzsYSUFjKPJzPMbb6Es7MC9VfNDjMAepM9CCiBzBtiue929ngUxl'],
-  ['Balangkayan, Eastern Samar construction of seawall',
-   'Pinangunahan natin ang ginawang Groundbreaking Ceremony sa bayan ng Balangkayan, Eastern Samar para sa construction of seawall na may habang 356.317 meters at nagkakahalaga ng ₱50-Million.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid0Z3goZ1Gfn4HqyVqsscyF1P4aWdGPQrf9Mq12KhzctjczxLPhEDvD7yYkL6YoiUvHl'],
-  ['Pagbibigay Pugay sa mga Atletang Estehanon',
-   'Binigyang pugay natin ang ating mga kampeon sa EVRAA 2024, ang team ng Kidlat Este Football (Secondary Boys) at Futsal (Secondary Girls) na parehong nagmula sa Taft National Highschool. Nag host tayo ng lunch sa kanila at binigyan ng Certificate of Appreciation bilang pagkilala sa kanilang pagpupunyagi. Saludo ako sa inyong lahat!',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid02JaJAQqqd4P99v5GM8K7uCaqMqAtVt24r7C44iQrMQbCYochkL4VQ66Ny4EYYorBnl'],
-  ['Tulong Pinansyal 1300+ na mga Benepisyaryo sa Bayan ng Oras',
-   'Katuwang ang Department of Social Welfare and Development (DSWD), matagumpay po nating naipamahagi ang tulong pinansyal para sa mahigit 1300 na mga benepisyaryo sa bayan ng Oras, Eastern Samar. Ang bawat isa ay nakatanggap ng ₱3,000 halaga ng ayuda na pinondohan ng ating tanggapan.',
-   'https://www.facebook.com/NonoyLibanan/posts/pfbid0fGqxVEBMty2DERz42ouTCG5NC2XtDs18yTKq6juCbMs4h3961mbGK1DYUcZcE7SKl'],
-];
-
-// Highlights only
-$items = [];
-foreach ($highlights as $i => $h) { $items[] = ['news', [$imgFor($i + 1), $h[0], $h[1], $h[2]]]; }
+// Posts come from Website Content (backend/pages/website_content.php): every visible post, in the same order.
+// If the database can't be reached, the built-in posts in includes/site_content.php are shown.
+require_once __DIR__ . '/includes/site_content.php';
+$pdo = null;
+try {
+    require_once __DIR__ . '/includes/config.php';
+    $pdo = getDB();
+} catch (Throwable $ex) { error_log('records.php: ' . $ex->getMessage()); }
+$items = siteHighlights($pdo);
 
 $perPage = 12;
 $page    = max(1, (int)($_GET['page'] ?? 1));
@@ -94,13 +71,13 @@ a { color:var(--blue); }
 .empty { padding:48px 0; color:var(--muted); }
 
 /* Highlight cards (clickable -> Facebook post) */
-a.rec.news { display:flex; flex-direction:column; color:inherit; text-decoration:none; transition:border-color .15s; }
+.rec.news { display:flex; flex-direction:column; color:inherit; text-decoration:none; transition:border-color .15s; }
 .rec.news img { height:220px; min-height:220px; }
 .rec.news strong { display:block; margin-top:10px; font-size:.9rem; line-height:1.3; }
 .rec.news p { margin-top:6px; font-size:.78rem; color:var(--muted); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .rec.news .more { display:block; margin-top:auto; padding-top:8px; padding-right:12px; text-align:right; font-size:1.1rem; color:var(--blue); transition:transform .15s; }
 .rec.news:hover .more { transform:translateX(4px); }
-.rec.news:hover { border-color:var(--blue); }
+a.rec.news:hover { border-color:var(--blue); }
 
 .pager { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--line); padding:18px 0 56px; font-size:.85rem; }
 .pager .off { visibility:hidden; }
@@ -168,15 +145,21 @@ a.rec.news { display:flex; flex-direction:column; color:inherit; text-decoration
     <?php else: ?>
     <div class="grid">
         <?php foreach ($slice as $item): ?>
-            <?php $n = $item[1]; ?>
-            <a class="rec news" href="<?= $e($n[3]) ?>" target="_blank" rel="noopener">
-                <img src="<?= $e($n[0]) ?>" alt="<?= $e($n[1]) ?>" loading="lazy">
-                <strong><?= $e($n[1]) ?></strong>
-                <p><?= $e($n[2]) ?></p>
-                <span class="more"><i class="bi bi-arrow-right"></i></span>
-            </a>
+            <?php $link = trim((string)$item['link_url']); $img = ltrim((string)$item['image_path'], '/'); ?>
+            <?php if ($link !== ''): ?><a class="rec news" href="<?= $e($link) ?>" target="_blank" rel="noopener"><?php else: ?><div class="rec news"><?php endif; ?>
+                <?php if ($img !== ''): ?><img src="<?= $e($img) ?>" alt="<?= $e($item['title']) ?>" loading="lazy"><?php endif; ?>
+                <strong><?= $e($item['title']) ?></strong>
+                <p><?= $e($item['description']) ?></p>
+                <?php if ($link !== ''): ?><span class="more"><i class="bi bi-arrow-right"></i></span></a><?php else: ?></div><?php endif; ?>
         <?php endforeach; ?>
     </div>
+    <?php if ($pages > 1): ?>
+    <nav class="pager" aria-label="Pages">
+        <a class="<?= $page > 1 ? '' : 'off' ?>" href="records.php?page=<?= max(1, $page - 1) ?>">&larr; Previous</a>
+        <span>Page <?= $page ?> of <?= $pages ?></span>
+        <a class="<?= $page < $pages ? '' : 'off' ?>" href="records.php?page=<?= min($pages, $page + 1) ?>">Next &rarr;</a>
+    </nav>
+    <?php endif; ?>
     <?php endif; ?>
 </main>
 

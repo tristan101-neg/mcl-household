@@ -1,5 +1,5 @@
 <?php
-// backend/pages/website_content.php — Manage the public landing page (index.php): admin only
+// backend/pages/website_content.php — Manage the public pages (login.php and records.php): admin only
 
 if (session_status() === PHP_SESSION_NONE) session_start();
 
@@ -193,7 +193,7 @@ h1.pg { font-size:1.6rem; font-weight:700; margin:0 0 4px; }
     <!-- Community posts -->
     <div class="tab-pane fade show active" id="tabHl" role="tabpanel">
       <div class="bar">
-        <p>The first 6 visible posts show on the home page; all visible posts show on “All records”.</p>
+        <p>The first 6 visible posts show on the <a href="/login.php#gallery" target="_blank" rel="noopener">home page</a>; all visible posts show on <a href="/records.php" target="_blank" rel="noopener">All records <i class="bi bi-box-arrow-up-right"></i></a>.</p>
         <div class="btns">
           <button class="btn btn-fb" id="btnFbImport" type="button"><i class="bi bi-facebook me-1"></i>Import from Facebook</button>
           <button class="btn btn-primary" id="btnAddHl" type="button"><i class="bi bi-plus-lg me-1"></i>Add post</button>
@@ -370,7 +370,7 @@ window.SpAlert = window.SpAlert || (function () {
     var shown = 0;
     el.innerHTML = '<div class="hl-grid">' + list.map(function (h, i) {
       var on = +h.is_active === 1; if (on) shown++;
-      var tag = on ? (shown <= 6 ? '<span class="pos">Home #' + shown + '</span>' : '<span class="pos">Records only</span>') : '';
+      var tag = on ? (shown <= 6 ? '<span class="pos">Home #' + shown + ' + Records</span>' : '<span class="pos">Records only</span>') : '';
       return '<div class="hl' + (on ? '' : ' off') + '">' +
         '<div class="ph">' + (h.image_path ? '<img src="' + esc(img(h.image_path)) + '" alt="" loading="lazy">' : '') + tag +
           (on ? '' : '<span class="hid">Hidden</span>') + '</div>' +
