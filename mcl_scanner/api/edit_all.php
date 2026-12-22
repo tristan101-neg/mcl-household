@@ -22,6 +22,10 @@ if (isset($_GET['fields']) || isset($_GET['saveall'])) {
         if (isset($_GET['fields'])) {
             $p = mcl_person($row, $cols);
             $out = [];
+            // Fullname: first box, view only. It is rebuilt from the name boxes when you save.
+            $fc = mcl_pick($cols, ['fullname', 'full_name', 'name']);
+            if ($fc !== null) $out[] = ['col' => $fc, 'label' => 'Fullname', 'null' => true, 'kind' => 'text', 'max' => 0, 'opts' => null, 'dateCol' => false,
+                                        'ro' => true, 'value' => trim((string)($row[$fc] ?? ''))];
             foreach ($defs as $d) { $d['value'] = mcl_formValue($d, $row[$d['col']] ?? null); $out[] = $d; }
             mcl_out(['ok' => true, 'person' => ['id' => $p['id'], 'name' => $p['name'], 'photos' => $p['photos'], 'photoAlt' => $p['photoAlt']],
                      'fields' => $out, 'photo' => mcl_pick($cols, MCL_PIC_CANDS) !== null && mcl_picWritable()]);
