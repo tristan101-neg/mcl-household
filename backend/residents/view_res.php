@@ -285,6 +285,9 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
     color:#1e1e1e;
     -webkit-font-smoothing:antialiased;
 }
+/* This window takes up to 90% of the screen width */
+.modal-dialog:has(#viewModalBody) { max-width:90%; margin-left:auto; margin-right:auto; }
+
 #viewContent .modal-title { font-size:1.15rem; font-weight:600; line-height:1.3; }
 
 /* Header with the flat close button: fills the right corner, red on hover (same as the QR / ID popup) */
@@ -327,7 +330,7 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 #viewModalBody .photo-info-row { display:flex; align-items:stretch; }
 /* Double border: outer = thin (photo-col), inner = bold (photo-frame), white gap between */
 #viewModalBody .photo-col {
-    flex:0 0 25%; width:25%; min-height:330px;
+    flex:0 0 25%; width:25%; max-width:285px; min-height:330px;   /* capped so the photo keeps its portrait shape on wide screens */
     border:1px solid #dbd4d4; border-right:0; background:#fff;
     padding:6px; box-sizing:border-box;
 }
