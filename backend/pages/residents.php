@@ -147,8 +147,10 @@ a { color:var(--blue); }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und),
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und) .meta td { color:#fff; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und) .meta td { border-bottom-color:rgba(255,255,255,.35); }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .info-photo,
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .act-dots { border-color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .info-photo { border-color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .act-dots { background:transparent; border-color:#fff; color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .act-dots:hover:not(:disabled),
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und) .act-dots[aria-expanded="true"] { background:rgba(255,255,255,.2); }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
