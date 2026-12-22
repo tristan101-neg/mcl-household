@@ -194,11 +194,7 @@ a { color:var(--blue); }
 .act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
 .act-item i { font-size:1.05rem; line-height:1; flex:none; }
 .act-item.viewBtn i            { color:var(--blue); }
-.act-item.editBtn i            { color:#d39e00; }
-.act-item.recordsBtn i         { color:#0aa2c0; }
-.act-item.membersBtn i         { color:var(--muted); }
-.act-item.deleteBtn,
-.act-item.deleteHouseholdBtn   { color:var(--red); }
+.act-item.addMemberBtn i       { color:#198754; }
 
 /* DataTables controls: flat */
 .dt-container .form-select, .dt-container .form-control { border-radius:0; }
@@ -300,13 +296,7 @@ a { color:var(--blue); }
                 <div class="act-list" id="actList" hidden>
                     <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
                     <?php if ($canEdit): ?>
-                    <button type="button" class="act-btn act-item editBtn" disabled><i class="bi bi-pen"></i>Edit</button>
-                    <button type="button" class="act-btn act-item recordsBtn" disabled><i class="bi bi-clock-history"></i>Assistance Records</button>
-                    <button type="button" class="act-btn act-item membersBtn" disabled><i class="bi bi-people"></i>Members / Set Head</button>
-                    <?php endif; ?>
-                    <?php if ($isAdmin): ?>
-                    <button type="button" class="act-btn act-item deleteBtn" disabled><i class="bi bi-trash3"></i>Delete Resident</button>
-                    <button type="button" class="act-btn act-item deleteHouseholdBtn" disabled style="display:none;"><i class="bi bi-house-x"></i>Delete Entire Household</button>
+                    <button type="button" class="act-btn act-item addMemberBtn" disabled><i class="bi bi-person-plus"></i>Add</button>
                     <?php endif; ?>
                 </div>
             </div>
@@ -642,7 +632,8 @@ $(document).ready(function () {
     }
 
     /* ── Selection: info panel shows the first row, else the selected one ── */
-    let currentData = [];
+    let currentData = [];     // household heads shown in the list
+    let allMatches  = [];     // every matching resident (heads + members), for the Overview
     let selectedId  = null;
     let byId        = new Map();
 
@@ -789,7 +780,7 @@ $(document).ready(function () {
         destroy: true,
         autoWidth: false,
         deferRender: true,
-        language: { emptyTable: 'No residents found.' },
+        language: { emptyTable: 'No household heads found.' },
         drawCallback: function (settings) {
             highlightSelected();
             paintMembers();
@@ -900,7 +891,7 @@ $(document).ready(function () {
         });
 
         table.rows.add(rowsHtml).draw();   // one batch, one draw
-        updateOverview(data);
+        updateOverview(allMatches);
         renderInfo(findById(selectedId), true);
     }
 
@@ -927,8 +918,9 @@ $(document).ready(function () {
             success: function (data, status, xhr) {
                 // The API sends X-Total-Count only when the list was capped (not with all=1)
                 serverTotal = parseInt(xhr.getResponseHeader('X-Total-Count') || '0', 10) || 0;
-                // Filter, then list A → Z so the first resident in order is shown first
-                currentData = sortByNameAsc((data || []).filter(p => matchesQuery(p, clauses)));
+                // The Overview counts every match; the list shows only the household heads, A → Z
+                allMatches  = (data || []).filter(p => matchesQuery(p, clauses));
+                currentData = sortByNameAsc(allMatches.filter(isHeadOf));
                 if (keepSelection !== true) selectedId = null;   // new search → first row
                 rebuildTable(currentData);
             },
@@ -1103,6 +1095,14 @@ $(document).ready(function () {
 
     $('#addResidentBtn').on('click', function () {
         openModal('viewModal', '#viewContent', '../residents/add.php');
+    });
+
+    // Add (three-dot menu): new member in the selected resident's household
+    $(document).on('click', '.addMemberBtn', function () {
+        const p = findById($(this).data('id'));
+        if (!p) return;
+        openModal('viewModal', '#viewContent', '../residents/add.php'
+            + (p.household_id ? '?household_id=' + encodeURIComponent(p.household_id) : ''));
     });
 
     $(document).on('click', '.recordsBtn', function () {
@@ -1280,6 +1280,7 @@ $(document).ready(function () {
             if (!res.success) return;
 
             currentData = currentData.filter(p => p.id != id);
+            allMatches  = allMatches.filter(p => p.id != id);
             loadMemberCounts();
             if (newHeadId) {
                 // The head changed, so reload to get the correct relationships
@@ -1376,6 +1377,7 @@ $(document).ready(function () {
 
             // Remove every resident of this household from the cached list
             currentData = currentData.filter(x => x.household_id != householdId);
+            allMatches  = allMatches.filter(x => x.household_id != householdId);
             rebuildTable(currentData);
             loadMemberCounts();
 
