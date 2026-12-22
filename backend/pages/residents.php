@@ -137,6 +137,12 @@ a { color:var(--blue); }
 #infoBox .meta td:last-child { padding-right:var(--pad); }
 #infoBox .meta td { border-bottom-color:var(--line); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
+/* Each row sizes itself: the value gets all the space its own label leaves,
+   so it stays on one line and wraps only when it really doesn't fit */
+#infoBox .meta, #infoBox .meta tbody { display:block; }
+#infoBox .meta tr { display:flex; }
+#infoBox .meta td:first-child { flex:none; width:auto; padding-right:12px; }
+#infoBox .meta td:last-child { flex:1 1 0; min-width:0; }
 
 /* Whole panel is filled by voting status, with white text:
    SPG = green, MFA = red, Undecided = amber, no status = gray */
@@ -291,11 +297,12 @@ a { color:var(--blue); }
 /* ===== Responsive ===== */
 /* Narrower side columns (still sticky) */
 @media (max-width:1100px) {
-    .cols { grid-template-columns:minmax(0,1fr) 260px 180px; gap:28px 24px; }
+    .cols { grid-template-columns:minmax(0,1fr) 290px 180px; gap:28px 20px; }
+    #infoBox { --pad:16px; }
 }
 /* Tablet: list on the left, info + overview stacked and sticky on the right */
 @media (max-width:991px) {
-    .cols { grid-template-columns:minmax(0,1fr) 280px; gap:28px 24px; }
+    .cols { grid-template-columns:minmax(0,1fr) 300px; gap:28px 20px; }
     .side-filter { grid-column:1 / -1; grid-row:1; }
     #tableView { grid-column:1; grid-row:2; }
     .side-stack {
