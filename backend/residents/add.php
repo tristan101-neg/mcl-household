@@ -517,29 +517,35 @@ $courseList     = getListOptions('course');
 <?php endif; ?>
 
 <style>
-/* ===== Add / Edit person — same look as Household Members (members_table.php) =====
-   Plain Bootstrap 5: white panels, #dee2e6 lines, light-blue bold table header,
-   yellow highlight, square corners, 1rem text. Scoped to this form only. */
+/* ===== Add / Edit person: form sheet =====
+   Light blue section bars, bordered cells with the label inside. Scoped to this form only. */
 .ap-header, .ap-body, .ap-footer, #headPickerModal, #remarksModal, .cb-menu {
     --ink:#212529; --muted:#6c757d; --line:#dee2e6;
     --head-bg:#cfe2ff; --head-ink:#000; --head-line:#a6b5cc;
-    --blue:#0d6efd; --blue-dark:#0b5ed7; --focus:#86b7fe;
+    --blue:#2631fd; --blue-dark:#1a23c9; --focus:#2631fd;
     --red:#dc3545; --warn-bg:#fff3cd; --warn-line:#ffe69c; --warn-ink:#664d03;
     --locked:#e9ecef; --hover:#f8f9fa;
-    --row:36px;
-    font-family:var(--bs-body-font-family, system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif);
+    font-family:'Inter',-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
     font-size:1rem; color:var(--ink);
 }
 
 /* Header: white, 1px #dee2e6 line, h5 title (1.25rem / 500) */
 .ap-header { background:#fff; padding:1rem; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); }
-.ap-header .modal-title { margin:0; font-size:1.25rem; font-weight:500; line-height:1.5; color:var(--ink); }
+.ap-header .modal-title { margin:0; font-size:1.15rem; font-weight:600; line-height:1.5; color:var(--ink); }
 .ap-header .rel-badge { font-size:.75rem; font-weight:700; line-height:1; color:var(--head-ink); background:var(--head-bg); border:1px solid var(--head-line); border-radius:0; padding:.35em .6em; text-transform:uppercase; }
 
 .ap-body { background:#fff; overflow-y:auto; max-height:calc(85vh - 130px); padding:1rem; }
 .ap-footer { background:#fff; padding:.75rem; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; border-top:1px solid var(--line); }
-.ap-footer .foot-note { margin-right:auto !important; display:flex; align-items:center; gap:6px; font-size:.875rem; color:var(--muted); }
+.ap-footer .foot-notes { margin-right:auto; display:flex; flex-direction:column; gap:2px; }
+.ap-footer .foot-note { font-size:.82rem; color:var(--muted); }
 .ap-footer .foot-note i { color:var(--blue); }
+.ap-footer .btn { font-size:.9rem; font-weight:600; padding:.55rem 1.3rem; }
+.ap-footer .btn-primary, #headPickerModal .btn-primary, #remarksModal .btn-primary {
+    --bs-btn-bg:var(--blue); --bs-btn-border-color:var(--blue);
+    --bs-btn-hover-bg:var(--blue-dark); --bs-btn-hover-border-color:var(--blue-dark);
+    --bs-btn-active-bg:var(--blue-dark); --bs-btn-active-border-color:var(--blue-dark);
+    --bs-btn-disabled-bg:var(--blue); --bs-btn-disabled-border-color:var(--blue);
+}
 
 .req { color:var(--red); margin-left:2px; }
 #mainForm *:focus { box-shadow:none !important; outline:none !important; }
@@ -555,55 +561,59 @@ $courseList     = getListOptions('course');
 .addr-field-locked, .addr-wrap-locked { position:relative; }
 .addr-field-locked::after, .addr-wrap-locked::after { content:''; position:absolute; inset:0; cursor:not-allowed; z-index:5; }
 .addr-js-locked { background-color:var(--locked) !important; color:var(--muted) !important; cursor:not-allowed !important; pointer-events:none !important; }
-#wrapBarangay { position:relative; }
 
-/* ── Grid: label | value | label | value — table-bordered + table-primary header ── */
-.ap-scroll { overflow-x:auto; }
-.ap-grid { width:100%; min-width:820px; border-collapse:collapse; table-layout:fixed; background:#fff; border:1px solid var(--line); }
-.ap-grid th, .ap-grid td { border:1px solid var(--line); padding:0; vertical-align:middle; height:var(--row); background:#fff; color:var(--ink); }
-.ap-grid thead th, .ap-grid .ap-subhead {
-    padding:.25rem .75rem; background:var(--head-bg); color:var(--head-ink); border-color:var(--head-line);
-    font-size:1rem; font-weight:700; text-transform:uppercase; text-align:left;
-}
-.ap-grid .ap-col-label { width:210px; }
-.ap-grid .ap-label { padding:.25rem .75rem; font-size:.875rem; font-weight:600; letter-spacing:.02em; text-transform:uppercase; color:#495057; background:#f8f9fa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.ap-grid .ap-empty { background:#fff; }
+/* ── Sheet: section bars + bordered cells ── */
+.ap-sheet { container-type:inline-size; --cell:60px; --cell-line:#cfd3da; }
+.ap-bar { padding:.5rem .75rem; background:var(--head-bg); color:var(--ink); border:1px solid var(--head-line); font-size:.9rem; font-weight:600; line-height:1.4; }
+.ap-bar:not(:first-child) { border-top:0; }
+.ap-cells { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); border-left:1px solid var(--cell-line); }
+.ap-f { position:relative; min-width:0; min-height:var(--cell); background:#fff; border-right:1px solid var(--cell-line); border-bottom:1px solid var(--cell-line); }
+.ap-label { position:absolute; top:7px; left:12px; right:8px; z-index:6; margin:0; font-size:.75rem; line-height:1.35; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
 
-/* Fields fill their cell; grey line on hover, Bootstrap blue on focus */
-.ap-grid .ap-input .form-control, .ap-grid .ap-input .form-select {
-    width:100%; height:calc(var(--row) - 1px); margin:0; padding:0 .75rem;
-    font-size:1rem; font-weight:400; line-height:1.5; color:var(--ink);
+/* The field fills its whole cell, so clicking anywhere in the cell works */
+.ap-f .form-control, .ap-f .form-select {
+    width:100%; height:var(--cell); margin:0; padding:22px 12px 4px;
+    font-size:.9rem; font-weight:500; line-height:1.5; color:var(--ink);
     border:1px solid transparent; border-radius:0; background-color:transparent; box-shadow:none;
-    transition:border-color .15s;
+    transition:border-color .15s, background-color .15s;
 }
-.ap-grid .ap-input .form-select { padding-right:2rem; }
-.ap-grid .ap-input .form-select:disabled { background-color:var(--locked); color:var(--muted); }
-.ap-grid .ap-input .form-control:hover, .ap-grid .ap-input .form-select:hover:not(:disabled) { border-color:var(--line); }
-.ap-grid .ap-input .form-control:focus, .ap-grid .ap-input .form-select:focus { border-color:var(--focus); background-color:#fff; }
-.ap-grid .ap-input .form-control::placeholder { color:#adb5bd; opacity:1; text-transform:none; }
+.ap-f .form-select { padding-right:2rem; background-position:right .75rem bottom 13px; text-overflow:ellipsis; }
+.ap-f .form-select:disabled { color:var(--muted); }
+.ap-f .form-control:hover, .ap-f .form-select:hover:not(:disabled) { background-color:var(--hover); }
+.ap-f .form-control:focus, .ap-f .form-select:focus { border-color:var(--focus); background-color:#fff; }
+.ap-f .form-control::placeholder { color:#8a9097; font-weight:400; opacity:1; text-transform:none; }
+
+/* Cell widths, out of 12 */
+.ap-ln, .ap-rl, .ap-ct, .ap-br, .ap-st { grid-column:span 4; }
+.ap-fn, .ap-mn, .ap-rg, .ap-ed, .ap-cs, .ap-oc, .ap-cp { grid-column:span 3; }
+.ap-ex, .ap-sx, .ap-ms, .ap-bd, .ap-ls { grid-column:span 2; }
+.ap-ag { grid-column:span 1; }
+.ap-hh { grid-column:span 8; }
+.ap-rm { grid-column:span 12; }
 
 /* Household head: picker button + picked head card */
-#openHeadPickerBtn { width:100%; height:calc(var(--row) - 1px); margin:0; border:0; border-radius:0; background:transparent; color:var(--blue); font-weight:400; font-size:1rem; display:flex; align-items:center; justify-content:center; gap:6px; transition:background .15s, color .15s; }
-#openHeadPickerBtn:hover { background:var(--blue) !important; color:#fff !important; }
-#openHeadPickerBtn:focus, #openHeadPickerBtn:active { box-shadow:none !important; outline:none !important; }
-#confirmed-head-card { display:none; align-items:center; gap:10px; height:calc(var(--row) - 1px); margin:0; padding:0 .5rem 0 0; border:0; overflow:hidden; background:var(--warn-bg); }
-#confirmed-head-card .ch-avatar { width:36px; height:100%; flex-shrink:0; border-right:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:.75rem; font-weight:700; background:#fff; }
-#confirmed-head-card .ch-info { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; overflow:hidden; line-height:1.2; }
-#confirmed-head-card .ch-name { font-size:.875rem; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#confirmed-head-card .ch-meta { font-size:.75rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#confirmed-head-card .ch-clear { flex-shrink:0; background:#fff; border:1px solid var(--blue); border-radius:0; color:var(--blue); font-size:.75rem; font-weight:400; padding:.2rem .5rem; cursor:pointer; transition:background .15s, color .15s; }
-#confirmed-head-card .ch-clear:hover { background:var(--blue); color:#fff; }
+#openHeadPickerBtn { width:100%; height:var(--cell); margin:0; padding:22px 12px 4px; border:0; border-radius:0; background:transparent; color:var(--blue); font-size:.9rem; font-weight:600; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background .15s; }
+#openHeadPickerBtn:hover { background:#f6f7ff; }
+#openHeadPickerBtn:focus-visible { background:#f6f7ff; }
+#confirmed-head-card { display:none; align-items:center; gap:10px; min-height:var(--cell); padding:25px 12px 5px; }
+#confirmed-head-card .ch-avatar { width:28px; height:28px; flex:none; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; background:#fff; }
+#confirmed-head-card .ch-info { flex:1; min-width:0; display:flex; align-items:baseline; gap:10px; line-height:1.3; }
+#confirmed-head-card .ch-name { flex:0 1 auto; min-width:0; font-size:.9rem; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#confirmed-head-card .ch-meta { flex:0 1 auto; min-width:0; font-size:.8rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#confirmed-head-card .ch-clear { flex:none; padding:.15rem 0; border:0; background:transparent; color:var(--blue); font-size:.85rem; font-weight:600; cursor:pointer; }
+#confirmed-head-card .ch-clear:hover { text-decoration:underline; }
 
 /* Remarks field (button that opens the editor) */
-#remarksBtn { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:transparent; cursor:pointer; }
+#remarksBtn { height:auto; min-height:86px; display:flex; align-items:flex-start; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; vertical-align:top; padding-top:25px; padding-bottom:8px; cursor:pointer; }
+#remarksBtn[data-value=""]::before { content:"Optional remarks…"; color:#8a9097; font-weight:400; text-transform:none; }
 
 /* Combobox (Occupation / Course) */
 .cb-wrap { position:relative; }
 .cb-wrap .form-control { padding-right:40px !important; }
-.cb-toggle { position:absolute; right:0; top:0; height:calc(var(--row) - 1px); width:40px; border:0; background:transparent; color:#343a40; font-size:.8rem; -webkit-text-stroke:.6px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:color .15s, background .15s; }
-.cb-toggle:hover { background:var(--hover); color:var(--blue); }
+.cb-toggle { position:absolute; right:0; top:0; height:100%; width:40px; padding-top:18px; border:0; background:transparent; color:#343a40; font-size:.8rem; -webkit-text-stroke:.6px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:color .15s, background .15s; }
+.cb-toggle:hover { color:var(--blue); }
 .cb-menu { position:fixed; z-index:2000; display:none; background:#fff; border:1px solid var(--line); box-shadow:0 .5rem 1rem rgba(0,0,0,.15); overflow-y:auto; }
-.cb-item { padding:.375rem .5rem; font-size:1rem; color:var(--ink); cursor:pointer; border-bottom:1px solid var(--line); }
+.cb-item { padding:.45rem .75rem; font-size:.9rem; color:var(--ink); cursor:pointer; border-bottom:1px solid var(--line); }
 .cb-item:last-child { border-bottom:none; }
 .cb-item:hover { background:var(--locked); }
 .cb-empty { padding:.5rem; font-size:.875rem; color:var(--muted); }
@@ -630,55 +640,39 @@ $courseList     = getListOptions('course');
 .hp-photo { width:100%; height:48px; margin:0; border:0; overflow:hidden; display:flex; align-items:center; justify-content:center; background:#fff; }
 .hp-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
-/* ── TABLET AND BELOW (<=991px): one column (label | value) ── */
+/* ── TABLET AND BELOW (<=991px): wider window ── */
 @media (max-width:991px) {
     #viewModal .modal-dialog { width:90% !important; max-width:90% !important; margin-left:auto !important; margin-right:auto !important; }
-    .ap-body { padding:.75rem; }
-    .ap-scroll { overflow-x:visible; }
-
-    .ap-grid { display:grid; grid-template-columns:13.5rem minmax(0,1fr); min-width:0; width:100%; border:1px solid var(--line); }
-    .ap-grid colgroup { display:none; }
-    .ap-grid thead, .ap-grid tbody, .ap-grid tr { display:contents; }
-    .ap-grid th, .ap-grid td { border:0; border-bottom:1px solid var(--line); height:auto; min-height:var(--row); }
-    .ap-grid .ap-label { display:flex; align-items:center; width:auto; border-right:1px solid var(--line); }
-    .ap-grid .ap-input { width:auto; }
-    .ap-grid thead th, .ap-grid .ap-subhead { grid-column:1 / -1; display:flex; align-items:center; min-height:var(--row); border-bottom:1px solid var(--head-line); }
-    .ap-grid .ap-empty { display:none; }
-
-    /* Order: header 1, left fields 1-10, header 2, right fields, then full-width Remarks */
-    .ap-grid thead th:nth-child(1) { order:0; }
-    .ap-grid thead th:nth-child(2) { order:100; }
-    .ap-grid tbody tr:nth-child(1) > td:nth-child(-n+2) { order:1; }
-    .ap-grid tbody tr:nth-child(2) > td:nth-child(-n+2) { order:2; }
-    .ap-grid tbody tr:nth-child(3) > td:nth-child(-n+2) { order:3; }
-    .ap-grid tbody tr:nth-child(4) > td:nth-child(-n+2) { order:4; }
-    .ap-grid tbody tr:nth-child(5) > td:nth-child(-n+2) { order:5; }
-    .ap-grid tbody tr:nth-child(6) > td:nth-child(-n+2) { order:6; }
-    .ap-grid tbody tr:nth-child(7) > td:nth-child(-n+2) { order:7; }
-    .ap-grid tbody tr:nth-child(8) > td:nth-child(-n+2) { order:8; }
-    .ap-grid tbody tr:nth-child(9) > td:nth-child(-n+2) { order:9; }
-    .ap-grid tbody tr:nth-child(10) > td:nth-child(-n+2) { order:10; }
-    .ap-grid tbody tr:nth-child(1) > td:nth-child(n+3) { order:101; }
-    .ap-grid tbody tr:nth-child(2) > td:nth-child(n+3) { order:102; }
-    .ap-grid tbody tr:nth-child(3) > td:nth-child(n+3) { order:103; }
-    .ap-grid tbody tr:nth-child(4) > td:nth-child(n+3) { order:104; }
-    .ap-grid tbody tr:nth-child(5) > td:nth-child(n+3) { order:105; }
-    .ap-grid tbody tr:nth-child(6) > td:nth-child(n+3) { order:106; }
-    .ap-grid tbody tr:nth-child(7) > td:nth-child(n+3) { order:107; }
-    .ap-grid tbody tr:nth-child(8) > td:nth-child(n+3) { order:108; }
-    .ap-grid tbody tr:nth-child(9) > td:nth-child(n+3) { order:109; }
-    .ap-grid tbody tr:nth-child(10) > td:nth-child(n+3) { order:110; }
-    .ap-grid tbody tr.ap-wide-row > td { order:200; }
 }
 
-/* ── PHONE (<576px): label above value ── */
+/* The sheet follows its own width, not the screen's, so it always fits the window */
+@container (max-width:899px) {
+    .ap-ln, .ap-fn, .ap-ed, .ap-cs, .ap-oc, .ap-cp { grid-column:span 6; }
+    .ap-mn { grid-column:span 8; }
+    .ap-ex, .ap-sx, .ap-ms, .ap-bd, .ap-ag, .ap-ls, .ap-rg { grid-column:span 4; }
+    .ap-rl { grid-column:span 4; }
+    .ap-hh { grid-column:span 8; }
+}
+@container (max-width:559px) {
+    .ap-ln, .ap-fn, .ap-rl, .ap-hh, .ap-st, .ap-ed, .ap-cs { grid-column:span 12; }
+    .ap-sx, .ap-ms, .ap-ls, .ap-rg, .ap-ct, .ap-br, .ap-oc, .ap-cp { grid-column:span 6; }
+    .ap-bd { grid-column:span 7; }
+    .ap-ag { grid-column:span 5; }
+    #confirmed-head-card .ch-avatar { width:36px; height:36px; }
+    #confirmed-head-card .ch-info { flex-direction:column; align-items:stretch; gap:0; }
+}
+
+/* Touch screens: 16px text stops iPhone / iPad from zooming in when a field is tapped */
+@media (pointer:coarse) {
+    .ap-f .form-control, .ap-f .form-select { font-size:1rem; }
+}
+
+/* ── PHONE (<576px) ── */
 @media (max-width:575px) {
-    .ap-body { padding:.5rem .75rem .75rem; }
+    .ap-body { padding:.75rem; }
     .ap-header { padding:.75rem; }
-    .ap-footer .foot-note { width:100%; }
-    .ap-footer .btn { flex:1 1 0; }
-    .ap-grid { grid-template-columns:minmax(0,1fr); }
-    .ap-grid .ap-label { display:block; min-height:0; border-right:0; border-bottom:0; padding:.5rem .5rem 0; font-size:.875rem; white-space:normal; }
+    .ap-footer .foot-notes { width:100%; }
+    .ap-footer .btn { flex:1 1 auto; padding-left:.75rem; padding-right:.75rem; white-space:nowrap; }
 }
 </style>
 
@@ -750,29 +744,79 @@ $courseList     = getListOptions('course');
             </span>
         </div>
 
-        <p class="text-muted small mb-2">Fill in the details below. Fields marked <span class="req">*</span> are required.</p>
+        <!-- Form sheet: light blue section bars, label inside each bordered cell -->
+        <div class="ap-sheet">
 
-        <div class="ap-scroll">
-        <table class="ap-grid">
-            <colgroup>
-                <col class="ap-col-label"><col><col class="ap-col-label"><col>
-            </colgroup>
+            <div class="ap-bar">Personal info</div>
+            <div class="ap-cells">
+                <div class="ap-f ap-ln">
+                    <label class="ap-label" for="ap_ln">Last name <span class="req">*</span></label>
+                    <input id="ap_ln" type="text" name="last_name" class="form-control form-control-sm text-uppercase" value="<?= $ln ?>" required>
+                </div>
+                <div class="ap-f ap-fn">
+                    <label class="ap-label" for="ap_fn">First name <span class="req">*</span></label>
+                    <input id="ap_fn" type="text" name="first_name" class="form-control form-control-sm text-uppercase" value="<?= $fn ?>" required>
+                </div>
+                <div class="ap-f ap-mn">
+                    <label class="ap-label" for="ap_mn">Middle name</label>
+                    <input id="ap_mn" type="text" name="middle_name" class="form-control form-control-sm text-uppercase" value="<?= $mn ?>">
+                </div>
+                <div class="ap-f ap-ex">
+                    <label class="ap-label" for="ap_ex">Ext.</label>
+                    <select id="ap_ex" name="name_ext" class="form-select form-select-sm">
+                        <option value=""></option>
+                        <?php foreach ($extOptions as $ex): ?>
+                        <option value="<?= htmlspecialchars($ex) ?>" <?= $curExt === $ex ? 'selected' : '' ?>><?= htmlspecialchars($ex) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="ap-f ap-sx">
+                    <label class="ap-label" for="ap_sx">Gender <span class="req">*</span></label>
+                    <select id="ap_sx" name="sex" class="form-select form-select-sm" required>
+                        <?php foreach ($sexOptions as $s): ?>
+                        <option value="<?= htmlspecialchars($s) ?>" <?= $curSex === $s ? 'selected' : '' ?>><?= htmlspecialchars($s) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="ap-f ap-ms">
+                    <label class="ap-label" for="ap_ms">Marital status</label>
+                    <select id="ap_ms" name="civil_status" class="form-select form-select-sm">
+                        <?php foreach (withCurrent(getListOptions('civil_status'), $curCS) as $cs): ?>
+                        <option value="<?= htmlspecialchars($cs) ?>" <?= $curCS === $cs ? 'selected' : '' ?>><?= htmlspecialchars($cs) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="ap-f ap-bd">
+                    <label class="ap-label" for="birthday">Birthday</label>
+                    <input type="date" name="birthday" id="birthday" class="form-control form-control-sm" value="<?= $bd ?>" max="<?= date('Y-m-d') ?>">
+                </div>
+                <div class="ap-f ap-ag">
+                    <label class="ap-label" for="age">Age</label>
+                    <input type="number" name="age" id="age" class="form-control form-control-sm" min="0" max="150" value="<?= $ag ?>">
+                </div>
+                <div class="ap-f ap-ls">
+                    <label class="ap-label" for="ap_ls">Living status</label>
+                    <select id="ap_ls" name="status" class="form-select form-select-sm">
+                        <?php foreach ($statOptions as $st): ?>
+                        <option value="<?= htmlspecialchars($st) ?>" <?= $curStat === $st ? 'selected' : '' ?>><?= htmlspecialchars($st) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="ap-f ap-rg">
+                    <label class="ap-label" for="ap_rg">Religion</label>
+                    <select id="ap_rg" name="religion" class="form-select form-select-sm">
+                        <option value=""></option>
+                        <?php foreach ($religions as $rel): ?>
+                        <option value="<?= htmlspecialchars($rel) ?>" <?= $curRel === $rel ? 'selected' : '' ?>><?= htmlspecialchars($rel) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
 
-            <thead>
-                <tr>
-                    <th colspan="2">PERSONAL INFO</th>
-                    <th colspan="2" class="ap-split">LOCATION &amp; HOUSEHOLD</th>
-                </tr>
-            </thead>
-
-            <tbody>
-            <!-- 1 -->
-            <tr>
-                <td class="ap-label">LAST NAME <span class="req">*</span></td>
-                <td class="ap-input"><input type="text" name="last_name" class="form-control form-control-sm text-uppercase" value="<?= $ln ?>" required></td>
-
-                <td class="ap-label ap-split">RELATIONSHIP</td>
-                <td class="ap-input">
+            <div class="ap-bar">Household and address</div>
+            <div class="ap-cells">
+                <div class="ap-f ap-rl">
+                    <label class="ap-label" for="relationship">Relationship</label>
                     <select name="relationship" id="relationship" class="form-select form-select-sm">
                         <option value="" <?= $curRelationship === '' ? 'selected' : '' ?>></option>
                         <?php
@@ -784,16 +828,9 @@ $courseList     = getListOptions('course');
                         <option value="<?= htmlspecialchars($r) ?>" <?= strcasecmp($curRelationship, $r) === 0 ? 'selected' : '' ?>><?= htmlspecialchars($r) ?></option>
                         <?php endforeach; ?>
                     </select>
-                </td>
-            </tr>
-
-            <!-- 2 -->
-            <tr>
-                <td class="ap-label">FIRST NAME <span class="req">*</span></td>
-                <td class="ap-input"><input type="text" name="first_name" class="form-control form-control-sm text-uppercase" value="<?= $fn ?>" required></td>
-
-                <td class="ap-label ap-split head-cell">HOUSEHOLD HEAD <span class="req">*</span></td>
-                <td class="ap-input head-cell">
+                </div>
+                <div class="ap-f ap-hh">
+                    <span class="ap-label">Household head <span class="req">*</span></span>
                     <input type="hidden" name="household_id" id="household_id"
                         value="<?= htmlspecialchars($_POST['household_id'] ?? ($person['household_id'] ?? $householdIdFromUrl)) ?>">
 
@@ -832,151 +869,62 @@ $courseList     = getListOptions('course');
                         </button>
                         <?php endif; ?>
                     </div>
-                </td>
-            </tr>
-
-            <!-- 3 -->
-            <tr>
-                <td class="ap-label">MIDDLE NAME</td>
-                <td class="ap-input"><input type="text" name="middle_name" class="form-control form-control-sm text-uppercase" value="<?= $mn ?>"></td>
-
-                <td class="ap-label ap-split">CITY / MUNICIPALITY <span class="req" id="req-city">*</span></td>
-                <td class="ap-input <?= $locked ? 'addr-field-locked' : '' ?>" id="wrapCity">
+                </div>
+                <div class="ap-f ap-ct <?= $locked ? 'addr-field-locked' : '' ?>" id="wrapCity">
+                    <label class="ap-label" for="ddCity">City / Municipality <span class="req" id="req-city">*</span></label>
                     <select id="ddCity" class="form-select form-select-sm" <?= $locked ? 'disabled aria-disabled="true"' : '' ?>>
                         <option value=""></option>
                     </select>
-                </td>
-            </tr>
-
-            <!-- 4 -->
-            <tr>
-                <td class="ap-label">EXT.</td>
-                <td class="ap-input">
-                    <select name="name_ext" class="form-select form-select-sm">
-                        <option value=""></option>
-                        <?php foreach ($extOptions as $ex): ?>
-                        <option value="<?= htmlspecialchars($ex) ?>" <?= $curExt === $ex ? 'selected' : '' ?>><?= htmlspecialchars($ex) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </td>
-
-                <td class="ap-label ap-split">BARANGAY <span class="req" id="req-brgy">*</span></td>
-                <td class="ap-input <?= $locked ? 'addr-field-locked' : '' ?>" id="wrapBarangay">
+                </div>
+                <div class="ap-f ap-br <?= $locked ? 'addr-field-locked' : '' ?>" id="wrapBarangay">
+                    <label class="ap-label" for="ddBarangay">Barangay <span class="req" id="req-brgy">*</span></label>
                     <select id="ddBarangay" class="form-select form-select-sm" <?= $locked ? 'disabled aria-disabled="true"' : '' ?>>
                         <option value=""></option>
                     </select>
-                </td>
-            </tr>
-
-            <!-- 5 -->
-            <tr>
-                <td class="ap-label">GENDER <span class="req">*</span></td>
-                <td class="ap-input">
-                    <select name="sex" class="form-select form-select-sm" required>
-                        <?php foreach ($sexOptions as $s): ?>
-                        <option value="<?= htmlspecialchars($s) ?>" <?= $curSex === $s ? 'selected' : '' ?>><?= htmlspecialchars($s) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </td>
-
-                <td class="ap-label ap-split">STREET</td>
-                <td class="ap-input">
-                    <input type="text" name="purok" class="form-control form-control-sm text-uppercase"
+                </div>
+                <div class="ap-f ap-st">
+                    <label class="ap-label" for="ap_st">Street</label>
+                    <input id="ap_st" type="text" name="purok" class="form-control form-control-sm text-uppercase"
                         value="<?= htmlspecialchars($_POST['purok'] ?? ($person['purok'] ?? '')) ?>" placeholder="e.g. PUROK 3">
-                </td>
-            </tr>
+                </div>
+            </div>
 
-            <!-- 6 -->
-            <tr>
-                <td class="ap-label">BIRTHDAY</td>
-                <td class="ap-input"><input type="date" name="birthday" id="birthday" class="form-control form-control-sm" value="<?= $bd ?>" max="<?= date('Y-m-d') ?>"></td>
-
-                <td colspan="2" class="ap-subhead">ADDITIONAL INFO</td>
-            </tr>
-
-            <!-- 7 -->
-            <tr>
-                <td class="ap-label">AGE</td>
-                <td class="ap-input"><input type="number" name="age" id="age" class="form-control form-control-sm" min="0" max="150" value="<?= $ag ?>"></td>
-
-                <td class="ap-label ap-split">EDUCATIONAL ATTAINMENT</td>
-                <td class="ap-input">
-                    <select name="educational_attainment" class="form-select form-select-sm">
+            <div class="ap-bar">Additional info</div>
+            <div class="ap-cells">
+                <div class="ap-f ap-ed">
+                    <label class="ap-label" for="ap_ed">Educational attainment</label>
+                    <select id="ap_ed" name="educational_attainment" class="form-select form-select-sm">
                         <option value=""></option>
                         <?php foreach ($edLevels as $ed): ?>
                         <option value="<?= htmlspecialchars($ed) ?>" <?= $curEd === $ed ? 'selected' : '' ?>><?= htmlspecialchars($ed) ?></option>
                         <?php endforeach; ?>
                     </select>
-                </td>
-            </tr>
-
-            <!-- 8 -->
-            <tr>
-                <td class="ap-label">MARITAL STATUS</td>
-                <td class="ap-input">
-                    <select name="civil_status" class="form-select form-select-sm">
-                        <?php foreach (withCurrent(getListOptions('civil_status'), $curCS) as $cs): ?>
-                        <option value="<?= htmlspecialchars($cs) ?>" <?= $curCS === $cs ? 'selected' : '' ?>><?= htmlspecialchars($cs) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </td>
-
-                <td class="ap-label ap-split">COURSE / STRAND</td>
-                <td class="ap-input">
+                </div>
+                <div class="ap-f ap-cs">
+                    <label class="ap-label" for="ap_cs">Course / Strand</label>
                     <div class="cb-wrap" data-list="<?= htmlspecialchars(json_encode(array_values($courseList)), ENT_QUOTES) ?>">
-                        <input type="text" name="course" autocomplete="off" class="form-control form-control-sm text-uppercase" value="<?= $course ?>">
+                        <input id="ap_cs" type="text" name="course" autocomplete="off" class="form-control form-control-sm text-uppercase" value="<?= $course ?>">
                         <button type="button" class="cb-toggle" tabindex="-1" title="Show list"><i class="bi bi-chevron-down"></i></button>
                     </div>
-                </td>
-            </tr>
-
-            <!-- 9 -->
-            <tr>
-                <td class="ap-label">LIVING STATUS</td>
-                <td class="ap-input">
-                    <select name="status" class="form-select form-select-sm">
-                        <?php foreach ($statOptions as $st): ?>
-                        <option value="<?= htmlspecialchars($st) ?>" <?= $curStat === $st ? 'selected' : '' ?>><?= htmlspecialchars($st) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </td>
-
-                <td class="ap-label ap-split">OCCUPATION</td>
-                <td class="ap-input">
+                </div>
+                <div class="ap-f ap-oc">
+                    <label class="ap-label" for="ap_oc">Occupation</label>
                     <div class="cb-wrap" data-list="<?= htmlspecialchars(json_encode(array_values($occupationList)), ENT_QUOTES) ?>">
-                        <input type="text" name="occupation" autocomplete="off" class="form-control form-control-sm text-uppercase" value="<?= $occ ?>">
+                        <input id="ap_oc" type="text" name="occupation" autocomplete="off" class="form-control form-control-sm text-uppercase" value="<?= $occ ?>">
                         <button type="button" class="cb-toggle" tabindex="-1" title="Show list"><i class="bi bi-chevron-down"></i></button>
                     </div>
-                </td>
-            </tr>
-
-            <!-- 10 -->
-            <tr>
-                <td class="ap-label">RELIGION</td>
-                <td class="ap-input">
-                    <select name="religion" class="form-select form-select-sm">
-                        <option value=""></option>
-                        <?php foreach ($religions as $rel): ?>
-                        <option value="<?= htmlspecialchars($rel) ?>" <?= $curRel === $rel ? 'selected' : '' ?>><?= htmlspecialchars($rel) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </td>
-
-                <td class="ap-label ap-split">CELLPHONE NO.</td>
-                <td class="ap-input"><input type="tel" name="cellphone_no" class="form-control form-control-sm" value="<?= $phone ?>" maxlength="20"></td>
-            </tr>
-
-            <!-- 11: full width -->
-            <tr class="ap-wide-row">
-                <td class="ap-label">REMARKS</td>
-                <td class="ap-input" colspan="3">
+                </div>
+                <div class="ap-f ap-cp">
+                    <label class="ap-label" for="ap_cp">Cellphone no.</label>
+                    <input id="ap_cp" type="tel" name="cellphone_no" class="form-control form-control-sm" value="<?= $phone ?>" maxlength="20">
+                </div>
+                <div class="ap-f ap-rm">
+                    <span class="ap-label">Remarks</span>
                     <input type="hidden" name="remarks" id="remarksInput" value="<?= $rem ?>">
                     <button type="button" id="remarksBtn" class="form-control form-control-sm" data-value="<?= $rem ?>"><?= $rem ?></button>
-                </td>
-            </tr>
+                </div>
+            </div>
 
-            </tbody>
-        </table>
         </div>
     </form>
 </div>
@@ -1054,6 +1002,8 @@ $courseList     = getListOptions('course');
 
 <!-- ══ FOOTER ══════════════════════════════════════════════════════════════ -->
 <div class="modal-footer ap-footer">
+    <div class="foot-notes">
+    <span class="foot-note">Fields marked <span class="req">*</span> are required.</span>
     <?php if ($isPersonHouseholdHead && $editing): ?>
     <span class="foot-note">
         <i class="bi bi-arrow-repeat"></i>
@@ -1068,6 +1018,9 @@ $courseList     = getListOptions('course');
     </span>
     <?php endif; ?>
 
+    </div>
+
+    <button type="button" class="btn btn-outline-secondary rounded-0" data-bs-dismiss="modal">Cancel</button>
     <button type="submit" id="submitBtn" form="mainForm"
             class="btn btn-primary rounded-0">
         <i class="bi bi-save me-1"></i>
