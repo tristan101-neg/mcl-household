@@ -107,19 +107,35 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: white panel with the normal border */
-#infoBox { --pad:20px; background:#fff; border:1px solid var(--line); border-radius:2px; padding:var(--pad); }
+/* Selected resident: no border; the background follows the voting status */
+#infoBox { --pad:20px; background:#fff; border:0; border-radius:2px; padding:var(--pad); }
 /* Row lines reach both edges of the panel; the text keeps its side space */
 #infoBox .meta { width:calc(100% + 2 * var(--pad)); margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
 #infoBox .meta td:first-child { padding-left:var(--pad); }
 #infoBox .meta td:last-child { padding-right:var(--pad); }
 #infoBox .meta td { border-bottom-color:var(--line); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
+/* Each row sizes itself: the value gets all the space its own label leaves,
+   so it stays on one line and wraps only when it really doesn't fit */
+#infoBox .meta, #infoBox .meta tbody { display:block; }
+#infoBox .meta tr { display:flex; }
+#infoBox .meta td:first-child { flex:none; width:auto; padding-right:12px; }
+#infoBox .meta td:last-child { flex:1 1 0; min-width:0; }
 
-/* Panel border follows the voting status: SPG = green, MFA = red, anything else = gray */
-#infoBox { transition:border-color .15s; }
-#infoBox.vs-spg { border-color:#198754; }
-#infoBox.vs-mfa { border-color:var(--red); }
+
+/* Whole panel is filled by voting status, with white text:
+   SPG = green, MFA = red, Undecided = amber, no status = gray */
+#infoBox { transition:background .15s; }
+#infoBox.vs-spg { background:#198754; }
+#infoBox.vs-mfa { background:#dc3545; }
+#infoBox.vs-und { background:#b45309; }
+#infoBox.vs-none { background:#6c757d; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { background:transparent; border-color:#fff; color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots:hover:not(:disabled),
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { background:rgba(255,255,255,.2); }
 
 /* Plain fields */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -144,7 +160,7 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+.info-photo { width:96px; height:96px; margin-bottom:14px; border:0; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
 /* Photo on the left, three-dot menu in the right corner */
@@ -194,11 +210,12 @@ a { color:var(--blue); }
 /* ===== Responsive ===== */
 /* Narrower side column (still sticky) */
 @media (max-width:1100px) {
-    .cols { grid-template-columns:minmax(0,1fr) 260px 180px; gap:28px 24px; }
+    .cols { grid-template-columns:minmax(0,1fr) 290px 180px; gap:28px 20px; }
+    #infoBox { --pad:16px; }
 }
 /* Tablet: list on the left, info + overview stacked and sticky on the right */
 @media (max-width:991px) {
-    .cols { grid-template-columns:minmax(0,1fr) 280px; gap:28px 24px; }
+    .cols { grid-template-columns:minmax(0,1fr) 300px; gap:28px 20px; }
     .side-filter { grid-column:1 / -1; grid-row:1; }
     #tableView { grid-column:1; grid-row:2; }
     .side-stack {
@@ -208,7 +225,7 @@ a { color:var(--blue); }
         max-height:calc(100vh - 32px); overflow-y:auto; scrollbar-width:none;
     }
     .side-stack::-webkit-scrollbar { display:none; }
-    .side-stack > .side { position:static; flex:none; align-self:stretch; max-height:none; overflow:visible; }
+    .side-stack > .side { position:static; flex:none; align-self:stretch; width:100%; max-height:none; overflow:visible; }
     .filter-row { grid-template-columns:1fr 1fr; }
 
     /* Slightly more compact so both fit on screen */
@@ -621,9 +638,9 @@ $(document).ready(function () {
     }
 
     function voterHtml(p) {
-        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success me-1"></i>SPG';
-        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i>MFA';
-        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided';
+        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill me-1"></i>SPG';
+        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill me-1"></i>MFA';
+        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill me-1"></i>Undecided';
         return '—';
     }
 
@@ -679,10 +696,12 @@ $(document).ready(function () {
 
         const $acts = $('#actRow .act-btn');
 
-        // Border color by voting status (no resident / Undecided / other = gray)
+        // Panel background by voting status (no status = gray, no resident = white)
         $('#infoBox')
             .toggleClass('vs-spg', !!p && p.voter_status === 'Y')
-            .toggleClass('vs-mfa', !!p && p.voter_status === 'N');
+            .toggleClass('vs-mfa', !!p && p.voter_status === 'N')
+            .toggleClass('vs-und', !!p && p.voter_status === 'U')
+            .toggleClass('vs-none', !!p && !['Y', 'N', 'U'].includes(p.voter_status));
 
         if (!p) {
             toggleActions(false);
