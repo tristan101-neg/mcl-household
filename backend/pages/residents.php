@@ -922,9 +922,6 @@ $(document).ready(function () {
                 $('#municipalityFilter').append($('<option>', { value: mun, text: mun }));
             });
             setDefaultLocation();
-        })
-        .always(function () {
-            triggerSearch();   // first search runs only after the defaults are set (or if the JSON failed: "All")
         });
 
     $('#municipalityFilter').on('change', function () {
@@ -1058,7 +1055,9 @@ $(document).ready(function () {
 
                 if (searchCache.size > 60) searchCache.delete(searchCache.keys().next().value);
                 searchCache.set(ctx.key, { rows: raw, total: total });
-                if (total === 0) lastBase = { q: ctx.parsed.serverQ, mun: ctx.mun, brgy: ctx.brgy, rows: raw };
+                // Keep the full list of this place once loaded, so every search is instant
+                const haveFull = lastBase && lastBase.q === '' && lastBase.mun === ctx.mun && lastBase.brgy === ctx.brgy;
+                if (total === 0 && !(haveFull && ctx.parsed.serverQ)) lastBase = { q: ctx.parsed.serverQ, mun: ctx.mun, brgy: ctx.brgy, rows: raw };
 
                 if (seq !== _searchSeq) return;   // a newer search is already showing
                 applyResult(raw, total, ctx.parsed, !shownAlready);
@@ -1580,7 +1579,7 @@ $(document).ready(function () {
     $('#resetBtn').on('click', resetFilters);
 
     /* ── Init ────────────────────────────────────────── */
-    // triggerSearch() runs after the location JSON loads (see above)
+    triggerSearch();       // first load (doesn't wait for the municipality file)
     loadBenefitCounts();
 });
 

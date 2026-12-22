@@ -171,11 +171,37 @@ try {
 
     /* ── Voter lookup ── */
     $voterMap = [];
+    $voterOk  = true;   // false when the voter DB failed (nothing is remembered then)
 
-    if (defined('VOTER_DB_DSN')) {
+    /* Matching names against the voter list is the slow part, so each person's
+       result is remembered for 10 minutes. Resident data itself is always read
+       fresh; a changed name or address is matched again right away. */
+    $cacheTtl  = 600;
+    $cacheFile = sys_get_temp_dir() . '/voter_match_' . md5(__FILE__) . '.json';
+    $cache     = ['t' => time(), 'm' => []];
+    if (is_file($cacheFile)) {
+        $c = json_decode((string) @file_get_contents($cacheFile), true);
+        if (isset($c['t'], $c['m']) && is_array($c['m']) && time() - $c['t'] < $cacheTtl) $cache = $c;
+    }
+
+    // Key per row: name + address (everything the match depends on)
+    $rowKeys = [];
+    $toMatch = [];   // rows with no remembered result
+    foreach ($rows as $i => $r) {
+        [$blob, $ext] = $personParts($r);
+        $k = md5(implode('|', [
+            $normalize($r['last_name'] ?? ''), $blob, $ext,
+            $normalize($r['barangay'] ?? ''), $normalize($r['city_municipality'] ?? ''),
+        ]));
+        $rowKeys[$i] = $k;
+        if (!array_key_exists($k, $cache['m'])) $toMatch[$i] = true;
+    }
+
+    if ($toMatch && defined('VOTER_DB_DSN')) {
         $lastNames = [];
         $needed    = [];   // only voters matching a listed person are kept (saves memory)
-        foreach ($rows as $r) {
+        foreach ($toMatch as $i => $_) {
+            $r  = $rows[$i];
             $ln = $normalize($r['last_name'] ?? '');
             if ($ln === '') continue;
             $lastNames[$ln] = true;
@@ -281,6 +307,7 @@ try {
             } catch (Exception $e) {
                 error_log('Voter DB error: ' . $e->getMessage());
                 $voterMap = [];
+                $voterOk  = false;
             }
         }
     }
@@ -288,28 +315,35 @@ try {
     $tVoter = microtime(true);
 
     /* ── Attach voter status to each person ── */
-    foreach ($rows as &$row) {
-        $lastKey = $normalize($row['last_name']  ?? '');
-        [$blob, $ext] = $personParts($row);
-        $brgyKey = $normalize($row['barangay']          ?? '');
-        $munKey  = $normalize($row['city_municipality'] ?? '');
+    foreach ($rows as $i => &$row) {
+        $k = $rowKeys[$i];
+        if (!isset($toMatch[$i])) {
+            $voterInfo = $cache['m'][$k];   // remembered: null or [status, picture]
+            $voterInfo = $voterInfo ? ['status' => $voterInfo[0], 'picture' => $voterInfo[1]] : null;
+        } else {
+            $lastKey = $normalize($row['last_name']  ?? '');
+            [$blob, $ext] = $personParts($row);
+            $brgyKey = $normalize($row['barangay']          ?? '');
+            $munKey  = $normalize($row['city_municipality'] ?? '');
 
-        $candidates = $voterMap[$lastKey . '|' . $blob . '|' . $ext] ?? [];
-        $voterInfo  = null;
+            $candidates = $voterMap[$lastKey . '|' . $blob . '|' . $ext] ?? [];
+            $voterInfo  = null;
 
-        if (count($candidates) === 1) {
-            $voterInfo = $candidates[0];
-        } elseif (count($candidates) > 1) {
-            $sameAddr = array_values(array_filter($candidates, fn($c) =>
-                $c['brgy'] === $brgyKey && $c['mun'] === $munKey
-            ));
+            if (count($candidates) === 1) {
+                $voterInfo = $candidates[0];
+            } elseif (count($candidates) > 1) {
+                $sameAddr = array_values(array_filter($candidates, fn($c) =>
+                    $c['brgy'] === $brgyKey && $c['mun'] === $munKey
+                ));
 
-            if (count($sameAddr) === 1) {
-                $voterInfo = $sameAddr[0];
-            } elseif (count($sameAddr) > 1
-                      && count(array_unique(array_column($sameAddr, 'status'))) === 1) {
-                $voterInfo = $sameAddr[0];
+                if (count($sameAddr) === 1) {
+                    $voterInfo = $sameAddr[0];
+                } elseif (count($sameAddr) > 1
+                          && count(array_unique(array_column($sameAddr, 'status'))) === 1) {
+                    $voterInfo = $sameAddr[0];
+                }
             }
+            $cache['m'][$k] = $voterInfo ? [$voterInfo['status'], $voterInfo['picture']] : null;
         }
 
         $status = $voterInfo['status'] ?? null;
@@ -318,6 +352,16 @@ try {
         $row['voter_picture'] = $voterInfo['picture'] ?? '';
     }
     unset($row);
+
+    // Save the new matches (written to a temp file first, so a reader never sees half a file)
+    if ($toMatch && $voterOk && defined('VOTER_DB_DSN')) {
+        $tmp = $cacheFile . '.' . bin2hex(random_bytes(4));
+        $js  = json_encode($cache);
+        if ($js !== false && @file_put_contents($tmp, $js) !== false) {
+            @chmod($tmp, 0600);
+            if (!@rename($tmp, $cacheFile)) @unlink($tmp);
+        }
+    }
 
     // Timing shows in DevTools → Network → request → Timing/Server-Timing
     $tEnd = microtime(true);

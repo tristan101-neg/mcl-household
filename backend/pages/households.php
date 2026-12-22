@@ -1,49 +1,12 @@
 <?php
 session_start();
 
-/* ── Members per household (JSON). Answered BEFORE header.php so it stays light.
-      Loaded on page load and again after deletes / head changes. ── */
-if (isset($_GET['member_counts'])) {
-    session_write_close();
-    require_once __DIR__ . '/../../includes/config.php';
-    while (ob_get_level()) ob_end_clean();
-    header('Content-Type: application/json');
-    $counts = [];
-    try {
-        $counts = getDB()->query("
-            SELECT household_id, COUNT(*) AS c
-            FROM persons
-            WHERE household_id IS NOT NULL
-            GROUP BY household_id
-        ")->fetchAll(PDO::FETCH_KEY_PAIR);
-    } catch (Throwable $e) {
-        error_log('Member counts error: ' . $e->getMessage());
-    }
-    echo $counts ? json_encode($counts) : '{}';
-    exit;
-}
-
 require_once __DIR__ .  '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/config.php';
 
 // ── Restrict edit actions to encoder and admin only ───────────────────────
 $canEdit = in_array($_SESSION['role'] ?? '', ['encoder', 'admin']);
 $isAdmin = ($_SESSION['role'] ?? '') === 'admin';
-
-$db = getDB();
-
-/* ── ANALYSIS ───────────────────────── */
-$stats = $db->query("
-    SELECT
-        COUNT(DISTINCT h.id)  AS total_households,
-        COUNT(p.id)           AS total_members
-    FROM households h
-    LEFT JOIN persons p ON p.household_id = h.id
-")->fetch();
-
-$totalHouseholds = $stats['total_households'] ?? 0;
-$totalMembers    = $stats['total_members']    ?? 0;
-$avgSize         = $totalHouseholds ? round($totalMembers / $totalHouseholds, 2) : 0;
 ?>
 
 <!DOCTYPE html>
@@ -315,7 +278,6 @@ a { color:var(--blue); }
             <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">0</td></tr>
             <tr><td>Other</td><td id="statOther">0</td></tr>
         </tbody></table>
-        <p id="statNote" class="small text-muted mb-0"></p>
       </div>
     </aside>
 
@@ -541,10 +503,10 @@ $(document).ready(function () {
 
     function matchesQuery(p, clauses) {
         if (!clauses.length) return true;
-        const hay = norm([
+        const hay = p._hay || (p._hay = norm([   // built once per person
             buildName(p), formatAddress(p), p.relationship, p.occupation,
             p.family_head, p.household_id
-        ].join(' '));
+        ].join(' ')));
         return clauses.every(alts =>
             alts.some(t => t.neg ? !hay.includes(t.text) : hay.includes(t.text))
         );
@@ -641,22 +603,19 @@ $(document).ready(function () {
         return '—';
     }
 
-    /* Members per household (household_id → count), loaded from ?member_counts=1 */
+    /* Members per household (household_id → count), counted from the full list */
     let memberCounts = {};
-    let serverTotal  = 0;   // total matches on the server when the list is capped (0 = not capped)
 
     function membersOf(p) {
         const n = parseInt(memberCounts[p.household_id], 10);
         return isNaN(n) ? null : n;
     }
 
-    function loadMemberCounts() {
-        return $.ajax({ url: '?member_counts=1', dataType: 'json', cache: false })
-            .done(function (c) {
-                memberCounts = c || {};
-                paintMembers();
-                renderInfo(findById(selectedId), true);
-            });
+    function countMembers(rows) {
+        memberCounts = {};
+        rows.forEach(function (p) {
+            if (p.household_id) memberCounts[p.household_id] = (memberCounts[p.household_id] || 0) + 1;
+        });
     }
 
     // Fill the Members column of the rendered rows (rows render lazily, so also on every draw)
@@ -686,9 +645,6 @@ $(document).ready(function () {
         $('#statMfa').text(fmt(n));
         $('#statUndecided').text(fmt(u));
         $('#statOther').text(fmt(o));
-        $('#statNote').text(serverTotal > 0
-            ? 'Showing the first ' + fmt((rows || []).length) + ' of ' + fmt(serverTotal) + ' matches. Choose a barangay or search to narrow it.'
-            : '');
     }
 
     let renderedRef = undefined;   // the row object the panel currently shows
@@ -768,7 +724,7 @@ $(document).ready(function () {
         destroy: true,
         autoWidth: false,
         deferRender: true,
-        language: { emptyTable: 'No household heads found.' },
+        language: { emptyTable: 'Loading…' },
         drawCallback: function (settings) {
             highlightSelected();
             paintMembers();
@@ -819,9 +775,6 @@ $(document).ready(function () {
                 $('#municipalityFilter').append($('<option>', { value: mun, text: mun }));
             });
             setDefaultLocation();
-        })
-        .always(function () {
-            triggerSearch();   // first search runs only after the defaults are set (or if the JSON failed: "All")
         });
 
     $('#municipalityFilter').on('change', function () {
@@ -834,11 +787,11 @@ $(document).ready(function () {
     let _searchDebounce = null;
     $('#liveSearch').on('input', function () {
         clearTimeout(_searchDebounce);
-        _searchDebounce = setTimeout(triggerSearch, 300);
+        _searchDebounce = setTimeout(triggerSearch, 120);
     });
 
     /* ── Build list rows ─────────────────────────────── */
-    function rebuildTable(data) {
+    function rebuildTable(data, keepPage) {
         table.clear();
 
         // Keep the current selection if it is still listed, otherwise fall back to the first row
@@ -878,49 +831,72 @@ $(document).ready(function () {
             ];
         });
 
-        table.rows.add(rowsHtml).draw();   // one batch, one draw
+        table.rows.add(rowsHtml).draw(keepPage ? 'page' : true);   // one batch, one draw
         updateOverview(allMatches);
         renderInfo(findById(selectedId), true);
     }
 
-    /* ── Search / fetch ──────────────────────────────── */
-    let _searchXhr = null;
+    /* ── Search / fetch ────────────────────────────────
+       The full list is fetched once and kept in memory. Searching and
+       filtering then happen right here, without asking the server again.
+       It is fetched again (in the background) after a window closes. */
+    let allResidents = null;   // every resident, A → Z (null = not loaded yet)
+    let _listXhr     = null;
+    let _lastReply   = '';     // to skip redrawing when nothing changed
 
-    function triggerSearch(keepSelection) {
-        if (_searchXhr && _searchXhr.readyState !== 4) {
-            _searchXhr.abort();
-        }
-        const clauses = parseQuery($('#liveSearch').val());
-
-        _searchXhr = $.ajax({
+    function loadResidents(keepSelection) {
+        if (_listXhr && _listXhr.readyState !== 4) _listXhr.abort();
+        _listXhr = $.ajax({
             url: '../residents/search_api.php',
             type: 'GET',
             dataType: 'json',
             cache: false,
-            data: {
-                q:            serverTerm(clauses),
-                municipality: $('#municipalityFilter').val(),
-                barangay:     $('#barangayFilter').val(),
-                all:          1   // every match, no 200 limit
-            },
+            data: { all: 1 },   // every resident, no 200 limit
             success: function (data, status, xhr) {
-                // The API sends X-Total-Count only when the list was capped (not with all=1)
-                serverTotal = parseInt(xhr.getResponseHeader('X-Total-Count') || '0', 10) || 0;
-                // The Overview counts every match; the list shows only the household heads, A → Z
-                allMatches  = (data || []).filter(p => matchesQuery(p, clauses));
-                currentData = sortByNameAsc(allMatches.filter(isHeadOf));
-                if (keepSelection !== true) selectedId = null;   // new search → first row
-                rebuildTable(currentData);
+                if (keepSelection === true && xhr.responseText === _lastReply) return;   // nothing changed
+                _lastReply = xhr.responseText;
+                table.settings()[0].oLanguage.sEmptyTable = 'No household heads found.';
+                allResidents = sortByNameAsc(Array.isArray(data) ? data : []);
+                countMembers(allResidents);
+                triggerSearch(keepSelection);
             },
             error: function (xhr, status) {
                 if (status === 'abort') return;
                 console.error('AJAX ERROR:', xhr.responseText);
+                if (allResidents === null) $('#hhTable td.dt-empty').text('Could not load the list. Please refresh the page.');
             }
         });
     }
 
-    // Refresh the list after the head is changed in the members modal (keep the selection)
-    $(document).on('household:updated', function () { triggerSearch(true); loadMemberCounts(); });
+    /* Same name rule as search_api.php: start of any word in the last / first
+       name, start of the middle name, or the exact household id. */
+    function nameMatches(p, q) {
+        if (!q) return true;
+        if (!p._n) p._n = [' ' + norm(p.last_name), ' ' + norm(p.first_name), norm(p.middle_name)];
+        return p._n[0].includes(' ' + q) || p._n[1].includes(' ' + q) || p._n[2].startsWith(q)
+            || (/^\d+$/.test(q) && String(p.household_id) === String(parseInt(q, 10)));
+    }
+
+    function triggerSearch(keepSelection) {
+        if (allResidents === null) return;   // still loading: runs by itself when the list arrives
+        const clauses = parseQuery($('#liveSearch').val());
+        const q       = norm(serverTerm(clauses));
+        const mun     = norm($('#municipalityFilter').val());
+        const brgy    = norm($('#barangayFilter').val());
+
+        const rows = allResidents.filter(p =>
+            (!mun  || norm(p.city_municipality) === mun) &&
+            (!brgy || norm(p.barangay) === brgy) &&
+            nameMatches(p, q) && matchesQuery(p, clauses));
+        // The Overview counts every match; the list shows only the household heads, A → Z
+        allMatches  = rows;
+        currentData = rows.filter(isHeadOf);
+        if (keepSelection !== true) selectedId = null;   // new search → first row
+        rebuildTable(currentData, keepSelection === true);
+    }
+
+    // Fetch again after the head is changed in the members modal (keep the selection)
+    $(document).on('household:updated', function () { loadResidents(true); });
 
     /* ── Modal helpers ───────────────────────────────── */
     $(document).on('hidden.bs.modal', '.modal', function () {
@@ -1264,11 +1240,12 @@ $(document).ready(function () {
             if (!res.success) return;
 
             currentData = currentData.filter(p => p.id != id);
+            allResidents = (allResidents || []).filter(p => p.id != id);
+            countMembers(allResidents);
             allMatches  = allMatches.filter(p => p.id != id);
-            loadMemberCounts();
             if (newHeadId) {
                 // The head changed, so reload to get the correct relationships
-                triggerSearch(true);
+                loadResidents(true);
             } else {
                 rebuildTable(currentData);
             }
@@ -1361,9 +1338,10 @@ $(document).ready(function () {
 
             // Remove every resident of this household from the cached list
             currentData = currentData.filter(x => x.household_id != householdId);
+            allResidents = (allResidents || []).filter(x => x.household_id != householdId);
+            countMembers(allResidents);
             allMatches  = allMatches.filter(x => x.household_id != householdId);
             rebuildTable(currentData);
-            loadMemberCounts();
 
             Swal.fire({
                 icon: 'success',
@@ -1378,16 +1356,15 @@ $(document).ready(function () {
     function resetFilters() {
         $('#liveSearch').val('');
         setDefaultLocation();
-        table.clear().draw();
         triggerSearch();
     }
 
     $('#resetBtn').on('click', resetFilters);
 
-    // After Add / Edit / Members modals close, member counts may have changed
-    $(document).on('hidden.bs.modal', '#viewModal, #membersModal', loadMemberCounts);
+    // After Add / Edit / Members windows close, something may have changed: fetch again quietly
+    $(document).on('hidden.bs.modal', '#viewModal, #membersModal', function () { loadResidents(true); });
 
-    loadMemberCounts();
+    loadResidents();   // first load (doesn't wait for the municipality file)
 });
 </script>
 
