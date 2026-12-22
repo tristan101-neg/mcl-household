@@ -259,8 +259,9 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
 .rm-head {
     display: flex; align-items: center; justify-content: space-between;
     padding: 1rem;
-    background: var(--bs-primary, #0d6efd);
-    color: #fff;
+    background: #fff;
+    color: #212529;
+    border-bottom: 1px solid #dee2e6;
 }
 .rm-title { margin: 0; font-size: 1.25rem; font-weight: 500; line-height: 1.5; }
 .rm-title i { margin-right: .5rem; }
@@ -296,7 +297,7 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
 </style>
 
 <!-- MODAL HEADER -->
-<div class="modal-header bg-primary text-white">
+<div class="modal-header bg-white text-dark">
     <h5 class="modal-title">
         <i class="bi bi-box-seam me-2"></i>
         Received Assistance —
@@ -305,7 +306,7 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
         <?= htmlspecialchars($person['middle_name']) ?>
         <?= htmlspecialchars($person['name_ext']) ?>
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 </div>
 
 <!-- MODAL BODY -->
@@ -616,7 +617,7 @@ function buildRemarksHead(iconClass, titleText, onClose) {
     title.append(icon, document.createTextNode(titleText));
     const x = document.createElement('button');
     x.type = 'button';
-    x.className = 'btn-close btn-close-white';
+    x.className = 'btn-close';
     x.setAttribute('aria-label', 'Close');
     x.addEventListener('click', onClose);
     head.append(title, x);
