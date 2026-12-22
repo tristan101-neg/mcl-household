@@ -290,7 +290,7 @@ a { color:var(--blue); }
         <table class="meta"><tbody>
             <tr><td>Residents</td><td id="statResidents">…</td></tr>
             <tr><td>Households</td><td id="statHouseholds">…</td></tr>
-            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>Verified SPG</td><td id="statSpg">…</td></tr>
+            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>SPG</td><td id="statSpg">…</td></tr>
             <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
             <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
             <tr><td>Other</td><td id="statOther">…</td></tr>
@@ -701,7 +701,7 @@ $(document).ready(function () {
             ['Members',      esc(membersOf(p) ?? '—')],   // people in this household
             ['Address',      esc(formatAddress(p))],
             ['Occupation',   esc(occ || '—')],
-            ['Voter',        voterHtml(p)]
+            ['Voting Status',        voterHtml(p)]
         ];
         if (!isHead && p.family_head) rows.splice(1, 0, ['Family head', esc(p.family_head)]);
         if (remarks) rows.push(['Remarks', esc(remarks)]);
