@@ -365,7 +365,7 @@ a { color:var(--blue); }
                 </div>
             </div>
         </div>
-        <h3 id="infoName">No resident selected</h3>
+        <h3 id="infoName">Loading…</h3>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
 
@@ -377,11 +377,11 @@ a { color:var(--blue); }
       <div class="box">
         <h3>Overview</h3>
         <table class="meta"><tbody>
-            <tr><td>Total Residents</td><td id="statResidents">0</td></tr>
-            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>Verified SPG</td><td id="statSpg">0</td></tr>
-            <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">0</td></tr>
-            <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">0</td></tr>
-            <tr><td>Other</td><td id="statOther">0</td></tr>
+            <tr><td>Total Residents</td><td id="statResidents">…</td></tr>
+            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>Verified SPG</td><td id="statSpg">…</td></tr>
+            <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
+            <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
+            <tr><td>Other</td><td id="statOther">…</td></tr>
         </tbody></table>
         <p id="statNote" class="small text-muted mb-0"></p>
       </div>
@@ -736,6 +736,7 @@ $(document).ready(function () {
     /* ── Selection: info panel shows the first row, else the selected one ── */
     let currentData = [];
     let selectedId  = null;
+    let isLoading   = true;   // true while waiting for the server with nothing to show yet
     let serverTotal = 0;   // total matches on the server when the list is capped (0 = not capped)
 
     /* Received-assistance count per person (id → count), loaded from ?counts=1 */
@@ -808,7 +809,7 @@ $(document).ready(function () {
         if (!p) {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
-            $('#infoName').text('No resident selected');
+            $('#infoName').text(isLoading ? 'Loading…' : 'No resident selected');
             $('#infoMeta').empty();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
@@ -874,7 +875,7 @@ $(document).ready(function () {
         destroy: true,
         autoWidth: false,
         deferRender: true,
-        language: { emptyTable: 'No residents found.' },
+        language: { emptyTable: 'Loading…' /* becomes 'No residents found.' when the data has arrived */ },
         drawCallback: function (settings) {
             highlightSelected();
             paintCounts();   // rows render lazily (deferRender), so fill counts on every draw
@@ -1001,9 +1002,41 @@ $(document).ready(function () {
         return true;
     }
 
+    /* ── "Loading…" while the data is on its way ── */
+    let _loadingTimer = null;
+
+    function setEmptyText(text) { table.settings()[0].oLanguage.sEmptyTable = text; }
+
+    // Clear the page and show one message in the list (stat = text for the Overview numbers)
+    function showMessage(text, stat) {
+        setEmptyText(text);
+        currentData = [];
+        selectedId  = null;
+        table.clear().draw();
+        renderInfo(null);
+        $('#statResidents, #statSpg, #statMfa, #statUndecided, #statOther').text(stat);
+        $('#statNote').text('');
+    }
+
+    // Later searches wait a moment first, so quick answers don't flash "Loading…"
+    function startLoading() {
+        clearTimeout(_loadingTimer);
+        _loadingTimer = setTimeout(function () {
+            isLoading = true;
+            showMessage('Loading…', '…');
+        }, 200);
+    }
+
+    function stopLoading() {
+        clearTimeout(_loadingTimer);
+        isLoading = false;
+        setEmptyText('No residents found.');
+    }
+
     /* Show rows; resetSel = new search (panel jumps to the first row).
        A background confirmation that changes nothing doesn't redraw. */
     function applyResult(raw, total, parsed, resetSel) {
+        stopLoading();
         serverTotal = total;
         const rows = applySearchFilter(raw, parsed);
         if (!resetSel && sameIds(rows, currentData)) { updateOverview(currentData); return; }
@@ -1041,6 +1074,7 @@ $(document).ready(function () {
     function fetchSearch(ctx, shownAlready) {
         if (_searchXhr && _searchXhr.readyState !== 4) _searchXhr.abort();
         const seq = ++_searchSeq;
+        if (!shownAlready) startLoading();
 
         _searchXhr = $.ajax({
             url: '../residents/search_api.php',
@@ -1065,6 +1099,11 @@ $(document).ready(function () {
             error: function (xhr, status) {
                 if (status === 'abort') return; // expected, not a real error
                 console.error('AJAX ERROR:', xhr.responseText);
+                if (shownAlready) return;       // the list on screen is still usable
+                stopLoading();
+                showMessage(xhr.status === 401
+                    ? 'Your session has ended. Please log in again.'
+                    : 'Could not load the residents. Please refresh the page.', '—');
             }
         });
     }
