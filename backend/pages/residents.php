@@ -129,9 +129,10 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: white panel with the normal border */
-#infoBox { background:#fff; border:1px solid var(--line); border-radius:2px; padding:20px; margin-bottom:0; }
-#infoBox .meta { margin-bottom:0; }
+/* Selected resident: large photo, navy name bar, then the details */
+#infoBox { position:relative; background:#fff; border:1px solid var(--line); border-radius:2px; padding:0; margin-bottom:0; }
+#infoBox .meta { width:calc(100% - 40px); margin:8px 20px 12px; }
+#infoBox .meta td:last-child { font-weight:500; }
 #infoBox .meta td { border-bottom-color:var(--line); }
 #infoBox .meta tr:last-child td { border-bottom:0; }
 
@@ -161,13 +162,18 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-/* Photo above the name in the info panel */
-.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+/* Large photo across the top of the info panel */
+.info-photo { width:100%; height:220px; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#eef0f4; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
-/* Photo on the left, three-dot menu in the right corner */
-.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.act-menu { position:relative; margin-left:auto; flex:none; }
+/* Name and address bar under the photo */
+.info-bar { background:#202d63; color:#fff; padding:12px 20px; }
+#infoBox .info-bar h3 { margin:0; font-size:1.05rem; }
+.info-addr { font-size:.78rem; line-height:1.4; margin-top:2px; }
+.info-addr:empty { display:none; }
+
+/* Three-dot menu in the right corner, on top of the photo */
+.act-menu { position:absolute; top:14px; right:14px; z-index:5; }
 .act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
 .act-dots:disabled { opacity:.35; cursor:default; }
@@ -297,8 +303,7 @@ a { color:var(--blue); }
     .side-stack > .side { position:static; flex:none; max-height:none; overflow:visible; }
 
     /* Slightly more compact so both fit on screen */
-    .side-stack #infoBox { padding:16px; }
-    .side-stack .info-photo { width:72px; height:72px; margin-bottom:10px; }
+    .side-stack .info-photo { height:205px; }
     .side-stack .meta td { padding:6px 0; }
 
     .filter-row { grid-template-columns:1fr 1fr; }
@@ -347,22 +352,23 @@ a { color:var(--blue); }
 
       <!-- Info for the selected row (defaults to the first row) -->
       <div class="box" id="infoBox">
-        <div class="info-top">
-            <div class="info-photo" id="infoPhoto"></div>
-            <!-- Three-dot menu: the actions show only after it is clicked -->
-            <div class="act-menu" id="actRow">
-                <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
-                <div class="act-list" id="actList" hidden>
-                    <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
-                    <?php if ($canEdit): ?>
-                    <button type="button" class="act-btn act-item editPhotoBtn" disabled><i class="bi bi-pen"></i>Edit</button>
-                    <button type="button" class="act-btn act-item receivedBtn" disabled><i class="bi bi-box-seam"></i>Received</button>
-                    <?php endif; ?>
-                    <button type="button" class="act-btn act-item qrBtn" disabled><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
-                </div>
+        <div class="info-photo" id="infoPhoto"></div>
+        <!-- Three-dot menu: the actions show only after it is clicked -->
+        <div class="act-menu" id="actRow">
+            <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
+            <div class="act-list" id="actList" hidden>
+                <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
+                <?php if ($canEdit): ?>
+                <button type="button" class="act-btn act-item editPhotoBtn" disabled><i class="bi bi-pen"></i>Edit</button>
+                <button type="button" class="act-btn act-item receivedBtn" disabled><i class="bi bi-box-seam"></i>Received</button>
+                <?php endif; ?>
+                <button type="button" class="act-btn act-item qrBtn" disabled><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
             </div>
         </div>
-        <h3 id="infoName">No resident selected</h3>
+        <div class="info-bar">
+            <h3 id="infoName">No resident selected</h3>
+            <div class="info-addr" id="infoAddr"></div>
+        </div>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
 
@@ -768,8 +774,8 @@ $(document).ready(function () {
     }
 
     function voterHtml(p) {
-        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success me-1"></i>SPG';
-        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i>MFA';
+        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success me-1"></i><span class="text-success">SPG</span>';
+        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i><span class="text-danger">MFA</span>';
         if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided';
         return '—';
     }
@@ -806,10 +812,13 @@ $(document).ready(function () {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text('No resident selected');
+            $('#infoAddr').empty();
             $('#infoMeta').empty();
+            $('#actRow').hide();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
         }
+        $('#actRow').show();
         $acts.prop('disabled', false).data('id', p.id).attr('data-id', p.id);
 
         const isHead  = (p.relationship ?? '').toUpperCase() === 'HOUSEHOLD HEAD';
@@ -817,21 +826,18 @@ $(document).ready(function () {
         const bdayTxt = formatBirthdate(p.birthday);
         const remarks = (p.remarks ?? '').trim();
 
-        // Birthdate, then a comma and the age (e.g. "Jan 5, 1990, 34")
-        const bdayHtml = [bdayTxt, age !== '' ? String(age) : '']
-            .filter(Boolean).map(esc).join(' : ') || '—';
-
         const rows = [
-            ['Address',   esc(formatAddress(p))],
-            ['Birthdate', bdayHtml],
+            ['Birthdate', esc(bdayTxt || '—')],
+            ['Age',       age !== '' ? esc(age) : '—'],
             ['Voter',     voterHtml(p)]
         ];
         if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
         if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
         if (remarks) rows.push(['Remarks', esc(remarks)]);
 
-        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
+        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 190)).css('display', 'flex');
         $('#infoName').text(buildName(p));
+        $('#infoAddr').text(formatAddress(p));
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
 
