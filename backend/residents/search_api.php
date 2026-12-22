@@ -169,146 +169,152 @@ try {
     }
     unset($r);
 
-    /* ── Voter lookup ── */
-    $voterMap = [];
-    $voterOk  = true;   // false when the voter DB failed (nothing is remembered then)
+    /* ── Voter lookup ──
+       Matching names against the voter list is the slow part, so every result
+       is remembered in a small file. After 10 minutes the remembered results are
+       still used right away, and refreshed AFTER the page has its answer, so
+       nobody waits for it. Older than 24 hours: matched again first.
+       Resident data itself is always read fresh. */
+    $freshFor = 600;      // seconds before a background refresh
+    $maxAge   = 86400;    // seconds a remembered result may still be shown
 
-    /* Matching names against the voter list is the slow part, so each person's
-       result is remembered for 10 minutes. Resident data itself is always read
-       fresh; a changed name or address is matched again right away. */
-    $cacheTtl  = 600;
-    $cacheFile = sys_get_temp_dir() . '/voter_match_' . md5(__FILE__) . '.json';
-    $cache     = ['t' => time(), 'm' => []];
-    if (is_file($cacheFile)) {
-        $c = json_decode((string) @file_get_contents($cacheFile), true);
-        if (isset($c['t'], $c['m']) && is_array($c['m']) && time() - $c['t'] < $cacheTtl) $cache = $c;
+    $cacheFile = '';
+    foreach ([sys_get_temp_dir(), dirname(__DIR__, 3)] as $dir) {   // temp folder, else above the web root
+        if ($dir !== '' && @is_dir($dir) && @is_writable($dir)) {
+            $cacheFile = rtrim($dir, '/\\') . '/voter_match_' . md5(__FILE__) . '.json';
+            break;
+        }
+    }
+    $cache = ['t' => time(), 'm' => []];
+    if ($cacheFile !== '' && @is_file($cacheFile)) {
+        $saved = json_decode((string) @file_get_contents($cacheFile), true);
+        if (isset($saved['t'], $saved['m']) && is_array($saved['m']) && time() - $saved['t'] < $maxAge) $cache = $saved;
+        unset($saved);
     }
 
-    // Key per row: name + address (everything the match depends on)
+    // Written to a temp file first, so a reader never sees half a file
+    $saveCache = function (array $cache) use ($cacheFile): bool {
+        if ($cacheFile === '' || ($js = json_encode($cache)) === false) return false;
+        $tmp = $cacheFile . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $js) === false) return false;
+        @chmod($tmp, 0600);
+        if (@rename($tmp, $cacheFile)) return true;
+        @unlink($tmp);
+        return false;
+    };
+
+    // Parts of each person that the match depends on, and one key for them
+    $people  = [];   // key → [last name, blob, ext, barangay, municipality]
     $rowKeys = [];
-    $toMatch = [];   // rows with no remembered result
     foreach ($rows as $i => $r) {
         [$blob, $ext] = $personParts($r);
-        $k = md5(implode('|', [
+        $parts = [
             $normalize($r['last_name'] ?? ''), $blob, $ext,
             $normalize($r['barangay'] ?? ''), $normalize($r['city_municipality'] ?? ''),
-        ]));
+        ];
+        $k = md5(implode('|', $parts));
         $rowKeys[$i] = $k;
-        if (!array_key_exists($k, $cache['m'])) $toMatch[$i] = true;
+        $people[$k]  = $parts;
     }
 
-    if ($toMatch && defined('VOTER_DB_DSN')) {
-        $lastNames = [];
-        $needed    = [];   // only voters matching a listed person are kept (saves memory)
-        foreach ($toMatch as $i => $_) {
-            $r  = $rows[$i];
-            $ln = $normalize($r['last_name'] ?? '');
+    /** Match people against the voter DB: key → [status, picture] or null. Returns null if the DB failed. */
+    $matchVoters = function (array $people) use ($normalize, $normExt, $isSuffix): ?array {
+        $result = array_fill_keys(array_keys($people), null);
+        $names  = [];   // last names to look for
+        $needed = [];   // only voters matching a listed person are kept (saves memory)
+        foreach ($people as [$ln, $blob, $ext]) {
             if ($ln === '') continue;
-            $lastNames[$ln] = true;
-            [$blob, $ext] = $personParts($r);
+            $names[$ln] = true;
             $needed[$ln . '|' . $blob . '|' . $ext] = true;
         }
-        $lastNames = array_map('strval', array_keys($lastNames));
+        if (!$names || !defined('VOTER_DB_DSN')) return $result;
 
-        if (!empty($lastNames)) {
-            try {
-                $voterDb = new PDO(
-                    VOTER_DB_DSN,
-                    VOTER_DB_USER,
-                    VOTER_DB_PASS,
-                    [
-                        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                        PDO::ATTR_PERSISTENT         => true,   // reuse connection between requests
-                    ]
-                );
-
-                // 200 last names at a time, so a long list stays light on memory
-                foreach (array_chunk($lastNames, 200) as $chunk) {
-                    $inChunk = array_flip($chunk);
-                    $voters = [];
-                    try {
-                        // FAST: indexed generated column (see indexes.sql)
-                        $ph = implode(',', array_fill(0, count($chunk), '?'));
-                        $vstmt = $voterDb->prepare("
-                            SELECT fullname, barangay, municipality, id_picture, voting_status
-                            FROM   citizens_master_list
-                            WHERE  last_name_key IN ($ph)
-                        ");
-                        $vstmt->execute($chunk);
-                        $voters = $vstmt->fetchAll();
-                    } catch (PDOException $e) {
-                        // FALLBACK: column not created yet → old LIKE chain (slow)
-                        error_log('Voter fast path unavailable: ' . $e->getMessage());
-                        $orConds = [];
-                        $vparams = [];
-                        foreach ($chunk as $i => $ln) {
-                            $orConds[] = "fullname LIKE :ln{$i}";
-                            $vparams[":ln{$i}"] = $ln . ',%';
-                        }
-                        $vstmt = $voterDb->prepare("
-                            SELECT fullname, barangay, municipality, id_picture, voting_status
-                            FROM   citizens_master_list
-                            WHERE  (" . implode(' OR ', $orConds) . ")
-                        ");
-                        $vstmt->execute($vparams);
-                        $voters = $vstmt->fetchAll();
-                    }
-
-                    foreach ($voters as $v) {
-                        $rawV = $normalize($v['fullname'] ?? '');
-                        if ($rawV === '') continue;
-
-                        if (strpos($rawV, ',') !== false) {
-                            [$last, $rest] = array_map('trim', explode(',', $rawV, 2));
-                        } else {
-                            $tokens = array_values(array_filter(explode(' ', $rawV)));
-                            $last   = array_pop($tokens) ?? '';
-                            $rest   = implode(' ', $tokens);
-                        }
-
-                        $rest   = str_replace(',', ' ', $rest);
-                        $tokens = array_values(array_filter(explode(' ', $rest)));
-                        $ext    = '';
-                        while (count($tokens) > 1 && $isSuffix(end($tokens))) {
-                            $x = $normExt(array_pop($tokens));
-                            if ($ext === '') $ext = $x;
-                        }
-
-                        $fnA   = $tokens[0] ?? '';
-                        $mnA   = implode(' ', array_slice($tokens, 1));
-                        $blobA = $makeBlob($fnA, $mnA);
-
-                        $blobB = null;
-                        if (count($tokens) >= 2) {
-                            $fnB   = $tokens[0] . ' ' . $tokens[1];
-                            $mnB   = implode(' ', array_slice($tokens, 2));
-                            $blobB = $makeBlob($fnB, $mnB);
-                        }
-
-                        $lastKey = $normalize($last);
-                        if (!isset($inChunk[$lastKey])) continue;   // e.g. PENA / PEÑA: count each voter once
-
-                        $entry = [
-                            'status'  => $v['voting_status'] ?? '',
-                            'picture' => $v['id_picture'] ?? '',
-                            'brgy'    => $normalize($v['barangay'] ?? ''),
-                            'mun'     => $normalize($v['municipality'] ?? ''),
-                        ];
-
-                        $keyA = $lastKey . '|' . $blobA . '|' . $ext;
-                        if (isset($needed[$keyA])) $voterMap[$keyA][] = $entry;
-                        if ($blobB !== null && $blobB !== $blobA) {
-                            $keyB = $lastKey . '|' . $blobB . '|' . $ext;
-                            if (isset($needed[$keyB])) $voterMap[$keyB][] = $entry;
-                        }
-                    }
-                }
-            } catch (Exception $e) {
-                error_log('Voter DB error: ' . $e->getMessage());
-                $voterMap = [];
-                $voterOk  = false;
+        $found = [];
+        $take  = function (array $v, array $wanted) use (&$found, $needed, $normalize, $normExt, $isSuffix): void {
+            $full  = $v['fullname'] ?? '';
+            $comma = strpos($full, ',');
+            if ($comma !== false) {
+                $last = $normalize(substr($full, 0, $comma));
+                if (!isset($wanted[$last])) return;             // quick skip: nobody listed has this last name
+                $rest = $normalize(str_replace(',', ' ', substr($full, $comma + 1)));
+            } else {
+                $t    = array_values(array_filter(explode(' ', $normalize($full))));
+                $last = array_pop($t) ?? '';
+                if (!isset($wanted[$last])) return;
+                $rest = implode(' ', $t);
             }
+            $t   = array_values(array_filter(explode(' ', $rest)));
+            $ext = '';
+            while (count($t) > 1 && $isSuffix(end($t))) {
+                $x = $normExt(array_pop($t));
+                if ($ext === '') $ext = $x;
+            }
+            $key = $last . '|' . implode('', $t) . '|' . $ext;
+            if (!isset($needed[$key])) return;
+            $found[$key][] = [
+                'status'  => $v['voting_status'] ?? '',
+                'picture' => $v['id_picture'] ?? '',
+                'brgy'    => $normalize($v['barangay'] ?? ''),
+                'mun'     => $normalize($v['municipality'] ?? ''),
+            ];
+        };
+
+        try {
+            $vdb = new PDO(VOTER_DB_DSN, VOTER_DB_USER, VOTER_DB_PASS, [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            ]);
+            $select = 'SELECT fullname, barangay, municipality, id_picture, voting_status FROM citizens_master_list';
+            $names  = array_map('strval', array_keys($names));
+            $all    = array_flip($names);
+            $scan   = count($names) > 400;   // many last names: reading the list once is faster
+
+            if (!$scan) {
+                try {
+                    // Few last names: use the index (last_name_key)
+                    foreach (array_chunk($names, 200) as $chunk) {
+                        $st = $vdb->prepare("$select WHERE last_name_key IN (" . implode(',', array_fill(0, count($chunk), '?')) . ')');
+                        $st->execute($chunk);
+                        $wanted = array_flip($chunk);     // e.g. PENA / PEÑA: count each voter once
+                        while ($v = $st->fetch()) $take($v, $wanted);
+                    }
+                } catch (PDOException $e) {
+                    error_log('Voter index unavailable, reading the whole list: ' . $e->getMessage());
+                    $found = [];
+                    $scan  = true;
+                }
+            }
+            if ($scan) {
+                // One pass over the list, row by row, so it stays light on memory
+                if ($vdb->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                    $vdb->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+                }
+                $st = $vdb->query($select);
+                while ($v = $st->fetch()) $take($v, $all);
+            }
+        } catch (Throwable $e) {
+            error_log('Voter DB error: ' . $e->getMessage());
+            return null;
+        }
+
+        foreach ($people as $k => [$ln, $blob, $ext, $brgy, $mun]) {
+            $hits = $found[$ln . '|' . $blob . '|' . $ext] ?? [];
+            if (count($hits) > 1) {
+                $hits = array_values(array_filter($hits, fn($h) => $h['brgy'] === $brgy && $h['mun'] === $mun));
+                if (count($hits) > 1 && count(array_unique(array_column($hits, 'status'))) !== 1) $hits = [];
+            }
+            if ($hits) $result[$k] = [$hits[0]['status'], $hits[0]['picture']];
+        }
+        return $result;
+    };
+
+    // Only people with no remembered result are matched now
+    $new = array_diff_key($people, $cache['m']);
+    if ($new) {
+        $m = $matchVoters($new);
+        if ($m !== null) {
+            $cache['m'] = $m + $cache['m'];
+            $saveCache($cache);
         }
     }
 
@@ -316,59 +322,39 @@ try {
 
     /* ── Attach voter status to each person ── */
     foreach ($rows as $i => &$row) {
-        $k = $rowKeys[$i];
-        if (!isset($toMatch[$i])) {
-            $voterInfo = $cache['m'][$k];   // remembered: null or [status, picture]
-            $voterInfo = $voterInfo ? ['status' => $voterInfo[0], 'picture' => $voterInfo[1]] : null;
-        } else {
-            $lastKey = $normalize($row['last_name']  ?? '');
-            [$blob, $ext] = $personParts($row);
-            $brgyKey = $normalize($row['barangay']          ?? '');
-            $munKey  = $normalize($row['city_municipality'] ?? '');
-
-            $candidates = $voterMap[$lastKey . '|' . $blob . '|' . $ext] ?? [];
-            $voterInfo  = null;
-
-            if (count($candidates) === 1) {
-                $voterInfo = $candidates[0];
-            } elseif (count($candidates) > 1) {
-                $sameAddr = array_values(array_filter($candidates, fn($c) =>
-                    $c['brgy'] === $brgyKey && $c['mun'] === $munKey
-                ));
-
-                if (count($sameAddr) === 1) {
-                    $voterInfo = $sameAddr[0];
-                } elseif (count($sameAddr) > 1
-                          && count(array_unique(array_column($sameAddr, 'status'))) === 1) {
-                    $voterInfo = $sameAddr[0];
-                }
-            }
-            $cache['m'][$k] = $voterInfo ? [$voterInfo['status'], $voterInfo['picture']] : null;
-        }
-
-        $status = $voterInfo['status'] ?? null;
-        $row['voter_status']  = in_array($status, ['Y', 'N', 'U'], true) ? $status : null;
+        $v = $cache['m'][$rowKeys[$i]] ?? null;
+        $row['voter_status']  = $v && in_array($v[0], ['Y', 'N', 'U'], true) ? $v[0] : null;
         $row['is_voter']      = $row['voter_status'] === 'Y';
-        $row['voter_picture'] = $voterInfo['picture'] ?? '';
+        $row['voter_picture'] = $v[1] ?? '';
+        // Full list: leave out empty fields, so there is less to download
+        if ($all) $row = array_filter($row, fn($x) => $x !== null && $x !== '' && $x !== false);
     }
     unset($row);
-
-    // Save the new matches (written to a temp file first, so a reader never sees half a file)
-    if ($toMatch && $voterOk && defined('VOTER_DB_DSN')) {
-        $tmp = $cacheFile . '.' . bin2hex(random_bytes(4));
-        $js  = json_encode($cache);
-        if ($js !== false && @file_put_contents($tmp, $js) !== false) {
-            @chmod($tmp, 0600);
-            if (!@rename($tmp, $cacheFile)) @unlink($tmp);
-        }
-    }
 
     // Timing shows in DevTools → Network → request → Timing/Server-Timing
     $tEnd = microtime(true);
     header(sprintf('Server-Timing: main;dur=%.0f, voter;dur=%.0f, php;dur=%.0f',
         ($tMain - $t0) * 1000, ($tVoter - $tMain) * 1000, ($tEnd - $tVoter) * 1000));
 
+    header('X-Voter-Matched: ' . count($new));   // 0 = everything came from the remembered results
     echo json_encode($rows);
+
+    /* ── Refresh the remembered matches after the page has its answer ── */
+    $finish = function_exists('fastcgi_finish_request') ? 'fastcgi_finish_request'
+            : (function_exists('litespeed_finish_request') ? 'litespeed_finish_request' : '');
+    if ($all && !$conditions && $finish !== '' && $cacheFile !== '' && time() - $cache['t'] >= $freshFor) {
+        ignore_user_abort(true);
+        @set_time_limit(120);
+        while (ob_get_level()) ob_end_flush();
+        flush();
+        $finish();
+        $lock = @fopen($cacheFile . '.lock', 'c');
+        if ($lock && flock($lock, LOCK_EX | LOCK_NB)) {   // one refresh at a time
+            $m = $matchVoters($people);
+            if ($m !== null) $saveCache(['t' => time(), 'm' => $m]);
+            flock($lock, LOCK_UN);
+        }
+    }
 
 } catch (Exception $e) {
     http_response_code(500);
