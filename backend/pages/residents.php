@@ -168,13 +168,18 @@ a { color:var(--blue); }
 .info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
-/* Voting status icon right after the photo */
-.info-vote { flex:none; height:36px; display:flex; align-items:center; font-size:1.35rem; line-height:1; }
+/* Voting status label beside the photo, level with its bottom edge */
+.info-vote { flex:none; align-self:flex-end; margin-bottom:14px; }   /* same bottom margin as .info-photo */
 .info-vote:empty { display:none; }
+.vote-tag { display:block; padding:5px 9px; border-radius:2px; color:#fff; font-size:.72rem; font-weight:700; line-height:1.2; letter-spacing:.03em; text-transform:uppercase; white-space:nowrap; }
+.vote-tag.spg { background:#198754; }
+.vote-tag.mfa { background:var(--red); }
+.vote-tag.und { background:#996600; }   /* dark yellow, so the white text stays readable */
 
 /* Photo on the left, three-dot menu in the right corner */
-.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.act-menu { position:relative; margin-left:auto; flex:none; }
+.info-top { position:relative; display:flex; align-items:flex-start; gap:12px; min-height:36px; }
+.info-top .info-photo { flex:none; }
+.act-menu { position:absolute; top:0; right:0; }
 .act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
 .act-dots:disabled { opacity:.35; cursor:default; }
@@ -306,6 +311,7 @@ a { color:var(--blue); }
     /* Slightly more compact so both fit on screen */
     .side-stack #infoBox { --pad:16px; }
     .side-stack .info-photo { width:72px; height:72px; margin-bottom:10px; }
+    .side-stack .info-vote { margin-bottom:10px; }
     .side-stack .meta td { padding:6px 0; }
 
     .filter-row { grid-template-columns:1fr 1fr; }
@@ -776,12 +782,10 @@ $(document).ready(function () {
         });
     }
 
-    /* Voting status: icon beside the photo, text in the Voter row */
-    function voterIcon(p) {
-        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success" role="img" title="SPG" aria-label="SPG"></i>';
-        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger" role="img" title="MFA" aria-label="MFA"></i>';
-        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning" role="img" title="Undecided" aria-label="Undecided"></i>';
-        return '';
+    /* Voting status: label beside the photo, text in the Voter row */
+    function voterTag(p) {
+        const cls = { Y: 'spg', N: 'mfa', U: 'und' }[p.voter_status];
+        return cls ? `<span class="vote-tag ${cls}">${voterText(p)}</span>` : '';
     }
 
     function voterText(p) {
@@ -846,7 +850,7 @@ $(document).ready(function () {
         if (remarks) rows.push(['Remarks', esc(remarks)]);
 
         $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
-        $('#infoVote').html(voterIcon(p));
+        $('#infoVote').html(voterTag(p));
         $('#infoName').text(buildName(p));
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
