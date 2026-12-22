@@ -164,6 +164,15 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
+/* Overview: one box per number (total on top, the rest two per row) */
+.ov-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-bottom:14px; }
+.ov-box { min-width:0; padding:10px 9px; background:#fff; border:1px solid var(--line); border-radius:2px; }
+.ov-total { grid-column:1 / -1; }
+.ov-label { font-size:.72rem; line-height:1.3; color:var(--muted); white-space:nowrap; }
+.ov-num { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:4px; font-size:1.05rem; font-weight:600; line-height:1.3; font-variant-numeric:tabular-nums; }
+.ov-num i { font-size:.8rem; line-height:1; flex:none; }
+.ov-total .ov-num { font-size:1.5rem; }
+
 /* Photo above the name in the info panel */
 .info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
@@ -376,13 +385,13 @@ a { color:var(--blue); }
 
       <div class="box">
         <h3>Overview</h3>
-        <table class="meta"><tbody>
-            <tr><td>Total Residents</td><td id="statResidents">…</td></tr>
-            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>Verified SPG</td><td id="statSpg">…</td></tr>
-            <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
-            <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
-            <tr><td>Other</td><td id="statOther">…</td></tr>
-        </tbody></table>
+        <div class="ov-grid">
+            <div class="ov-box ov-total"><div class="ov-label">Total Residents</div><div class="ov-num"><span id="statResidents">…</span></div></div>
+            <div class="ov-box"><div class="ov-label">Verified SPG</div><div class="ov-num"><span id="statSpg">…</span><i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i></div></div>
+            <div class="ov-box"><div class="ov-label">MFA</div><div class="ov-num"><span id="statMfa">…</span><i class="bi bi-x-circle-fill text-danger" aria-hidden="true"></i></div></div>
+            <div class="ov-box"><div class="ov-label">Undecided</div><div class="ov-num"><span id="statUndecided">…</span><i class="bi bi-question-circle-fill text-warning" aria-hidden="true"></i></div></div>
+            <div class="ov-box"><div class="ov-label">Other</div><div class="ov-num"><span id="statOther">…</span></div></div>
+        </div>
         <p id="statNote" class="small text-muted mb-0"></p>
       </div>
 
