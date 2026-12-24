@@ -305,6 +305,7 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .col-dd-btn .badge { background:var(--blue); border-radius:2px; font-weight:600; }
 .col-dd-menu { width:460px; max-width:90vw; padding:0; border:1px solid var(--line); border-radius:2px; box-shadow:0 6px 18px rgba(0,0,0,.08); }
 .col-dd-top { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
+.rp-card .col-dd-top .btn { display:inline-flex; align-items:center; justify-content:center; height:28px; padding:2px 12px 0; font-size:.8rem; line-height:1; }   /* text centered in the button */
 .col-dd-list { display:grid; grid-template-columns:1fr 1fr; gap:4px 16px; padding:12px 14px; max-height:320px; overflow-y:auto; }
 
 @media (max-width: 575px) {
@@ -409,8 +410,8 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
                             <div class="col-dd-top">
                                 <div class="panel-section-title mb-0">Show in report</div>
                                 <div class="d-flex gap-1">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="rp_colSelectAll" style="font-size:.8rem;">All</button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="rp_colSelectNone" style="font-size:.8rem;">None</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="rp_colSelectAll">All</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="rp_colSelectNone">None</button>
                                 </div>
                             </div>
                             <div class="col-dd-list" id="rp_columnCheckboxes"></div>
