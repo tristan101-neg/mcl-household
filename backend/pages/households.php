@@ -303,7 +303,7 @@ a { color:var(--blue); }
     <!-- ===== TOP: filters ===== -->
     <section class="side-filter">
       <div class="box">
-        <h3>Find a Resident</h3>
+        <h3>Find a Household</h3>
         <p>Search by name and filter by municipality or barangay.</p>
 
         <div class="filter-row">
