@@ -302,7 +302,7 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
     font:600 .85rem var(--font); height:38px; padding:0 12px; background:#fff; color:var(--ink);
     border:1px solid var(--line); border-radius:2px; transition:border-color .15s; }
 .col-dd-btn:hover, .col-dd-btn.show { border-color:var(--blue); color:var(--ink); background:#fff; }
-.col-dd-btn .badge { background:var(--blue); border-radius:2px; font-weight:600; }
+.col-dd-btn .badge { background:transparent; border:1px solid var(--blue); color:var(--blue); border-radius:2px; font-weight:600; }
 .col-dd-menu { width:460px; max-width:90vw; padding:0; border:1px solid var(--line); border-radius:2px; box-shadow:0 6px 18px rgba(0,0,0,.08); }
 .col-dd-top { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
 .rp-card .col-dd-top .btn { display:inline-flex; align-items:center; justify-content:center; height:28px; padding:2px 12px 0; font-size:.8rem; line-height:1; }   /* text centered in the button */
