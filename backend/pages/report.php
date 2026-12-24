@@ -293,7 +293,8 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .rp-card .form-control:hover, .rp-card .form-select:hover:not(:disabled),
 .rp-card .form-control:focus, .rp-card .form-select:focus { border-color:var(--blue); box-shadow:none; }
 .rp-actions { display:flex; flex-wrap:wrap; gap:8px; }
-.rp-actions .btn, .rp-card .btn { border-radius:2px; }
+.rp-actions .btn { border-radius:999px; padding-left:.9rem; padding-right:.9rem; }
+.rp-card .btn { border-radius:2px; }
 
 /* Columns dropdown */
 .col-dd-btn { display:inline-flex; align-items:center; justify-content:space-between; gap:8px; width:100%; max-width:240px;
@@ -350,6 +351,8 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 
     <!-- ===== TOP: filters (same look as the Household page) ===== -->
     <section class="rp-filters">
+        <h3>Find Residents</h3>
+        <p>Choose a municipality and barangay to print or export.</p>
 
         <div class="filter-row">
             <div class="f-g">
