@@ -213,18 +213,21 @@ class MYPDF extends TCPDF
     public function Footer()
     {
         $pageW = $this->getPageWidth();
+        $lineY = $this->getPageHeight() - 12;
+
+        // Line above the page number, edge to edge
         $this->SetDrawColor(220, 220, 222);
         $this->SetLineWidth(0.2);
-        $this->Line(MARGIN_LEFT, $this->getPageHeight() - 12, $pageW - MARGIN_RIGHT, $this->getPageHeight() - 12);
+        $this->Line(0, $lineY, $pageW, $lineY);
 
-        $this->SetY(-11);
+        // Page number, centered on the paper. Placed by its real width, because TCPDF
+        // centers the longer page-number placeholders and the text ends up too far left.
         $this->SetFont('helvetica', '', 7);
         $this->SetTextColor(107, 106, 102);
-        $w = ($pageW - MARGIN_LEFT - MARGIN_RIGHT) / 3;
-        $this->SetX(MARGIN_LEFT);
-        $this->Cell($w, 5, 'MCL Cares  ·  Eastern Samar Household', 0, 0, 'L');
-        $this->Cell($w, 5, 'Page ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages(), 0, 0, 'C');
-        $this->Cell($w, 5, 'Confidential — for official use only', 0, 0, 'R');
+        $textW = $this->GetStringWidth('Page ' . $this->getPage() . ' of ' . $this->getPage());
+        $this->SetXY(($pageW - $textW) / 2, $lineY + 1);
+        $this->setCellPaddings(0, 0, 0, 0);
+        $this->Cell(0, 5, 'Page ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages(), 0, 0, 'L');
     }
 }
 
