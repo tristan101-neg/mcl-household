@@ -702,10 +702,15 @@ $(document).ready(function () {
         });
     }
 
+    /* Set when a person is edited, so a replaced photo shows at once instead of the
+       browser's saved copy of the old one (even if the file name stays the same) */
+    const photoStamp = {};
+    const photoVer   = p => photoStamp[p.id] ? '?v=' + photoStamp[p.id] : '';
+
     /* ── Avatar fallback chain: uploaded photo (res-img) → voter photo → placeholder ── */
     function getAvatarSources(p) {
         const sources = [];
-        if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image));
+        if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image) + photoVer(p));
         // 128px is plenty for the 64px list box (and 2x screens)
         if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=128&h=128');
         return sources;
@@ -955,7 +960,9 @@ $(document).ready(function () {
     $('#liveSearch').on('input', function () { runSearch(true); });
 
     /* ── Build list rows (all rows added in ONE batch) ── */
-    function rebuildTable(data) {
+    function rebuildTable(data, keepPage) {
+        const wasVisible = $('#hhTable .res-item.selected').length > 0;
+        const oldPage    = table.page();
         table.clear();
 
         // Keep the current selection if it is still listed, otherwise fall back to the first row
@@ -988,7 +995,18 @@ $(document).ready(function () {
             ];
         });
 
-        table.rows.add(rows).draw();   // one batch, one draw
+        table.rows.add(rows);
+        table.draw();
+
+        // Keep the page you are on. If the selected row was visible, follow it
+        // (an edited name can move it to another page).
+        if (keepPage) {
+            const at   = wasVisible ? data.findIndex(p => String(p.id) === String(selectedId)) : -1;
+            const want = at >= 0 ? Math.floor(at / table.page.len()) : oldPage;
+            const page = Math.min(want, table.page.info().pages - 1);
+            if (page > 0) table.page(page).draw('page');
+        }
+
         updateOverview(data);
         refreshInfo();
     }
@@ -1014,10 +1032,9 @@ $(document).ready(function () {
         lastBase = null;
     }
 
-    function sameIds(a, b) {
-        if (a.length !== b.length) return false;
-        for (let i = 0; i < a.length; i++) if (String(a[i].id) !== String(b[i].id)) return false;
-        return true;
+    // Same people AND same details (so an edit is never skipped)
+    function sameRows(a, b) {
+        return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
     }
 
     /* ── "Loading…" while the data is on its way ── */
@@ -1057,10 +1074,10 @@ $(document).ready(function () {
         stopLoading();
         serverTotal = total;
         const rows = applySearchFilter(raw, parsed);
-        if (!resetSel && sameIds(rows, currentData)) { updateOverview(currentData); return; }
+        if (!resetSel && sameRows(rows, currentData)) { updateOverview(currentData); return; }
         currentData = rows;
         if (resetSel) selectedId = null;
-        rebuildTable(currentData);
+        rebuildTable(currentData, !resetSel);
     }
 
     /* Same name rule as search_api.php, so the instant list equals the server's:
@@ -1146,6 +1163,18 @@ $(document).ready(function () {
         }
     }
 
+    /* Show edits without refreshing the page: forget the saved replies (they hold
+       the old details) and fetch the current list again in the background.
+       Page, search, filters and selection are kept. */
+    function refreshAfterEdit() {
+        clearTimeout(_searchDebounce);
+        clearSearchCache();
+        const parsed = parseSearchQuery($('#liveSearch').val());
+        const mun    = $('#municipalityFilter').val() || '';
+        const brgy   = $('#barangayFilter').val() || '';
+        fetchSearch({ parsed, mun, brgy, key: searchKey(parsed.serverQ, mun, brgy) }, currentData.length > 0);
+    }
+
     // Filters, Reset and the first load ask right away
     function triggerSearch() { runSearch(false); }
 
@@ -1157,6 +1186,9 @@ $(document).ready(function () {
 
     // After the Received modal closes, refresh the "Received assistance" count
     $(document).on('hidden.bs.modal', '#receivedModal', loadBenefitCounts);
+
+    // The View window may have changed something: fetch again quietly
+    $(document).on('hidden.bs.modal', '#viewModal', refreshAfterEdit);
 
     /* MCL loader markup: the logo with the bar running around it.
        MCL_LOADER_SVG comes from navbar.php; falls back to a plain spinner. */
@@ -1294,7 +1326,7 @@ $(document).ready(function () {
             // Remove from cached data and rebuild the list
             clearSearchCache();   // saved search replies still hold the deleted person
             currentData = currentData.filter(p => p.id != id);
-            rebuildTable(currentData);
+            rebuildTable(currentData, true);
 
             SpAlert.success('Deleted!', res.message || 'Resident deleted successfully.', 'circle');
         });
@@ -1389,8 +1421,11 @@ $(document).ready(function () {
                 currentData[idx].remarks       = res.data.remarks;
                 currentData[idx].id_type       = res.data.id_type;
                 currentData[idx].res_id        = res.data.res_id;
+                if ('id_number' in currentData[idx]) currentData[idx].id_number = res.data.res_id;
             }
-            rebuildTable(currentData);
+            photoStamp[res.data.id] = Date.now();   // show a replaced photo at once
+            rebuildTable(currentData, true);
+            refreshAfterEdit();
 
             const modalEl = document.getElementById('editPhotoModal');
             $(modalEl).one('hidden.bs.modal', function () {
@@ -1437,7 +1472,8 @@ $(document).ready(function () {
 
                 // Update cached data + re-render list
                 p.profile_image = '';
-                rebuildTable(currentData);
+                rebuildTable(currentData, true);
+                refreshAfterEdit();
 
                 // Update preview: voter photo if there is one, otherwise placeholder
                 showEditPreview(p);
@@ -1605,8 +1641,8 @@ $(document).ready(function () {
                         p.id_type = idType;
                         p.res_id  = idValue;
                         if ('id_number' in p) p.id_number = idValue;
-                        clearSearchCache();   // saved search replies still hold the old ID
-                        rebuildTable(currentData);
+                        rebuildTable(currentData, true);
+                        refreshAfterEdit();
                         Swal.close();
                     }).fail(function () {
                         Swal.showValidationMessage('Network error while saving the ID.');

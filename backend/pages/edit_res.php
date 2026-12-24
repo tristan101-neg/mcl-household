@@ -566,12 +566,17 @@ $(document).ready(function () {
             .map(x => x[1]);
     }
 
+    /* Set when a person is edited, so a replaced photo shows at once instead of the
+       browser's saved copy of the old one (even if the file name stays the same) */
+    const photoStamp = {};
+    const photoVer   = p => photoStamp[p.id] ? '?v=' + photoStamp[p.id] : '';
+
     /* ── Avatar fallback chain: uploaded photo (/assets/res-img/) → MCL voter photo → icon ── */
     // size: 128 for the 64px list box (and 2x screens), 240 for the info panel
     function getAvatarSources(p, size) {
         size = size || 128;
         const sources = [];
-        if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image));
+        if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image) + photoVer(p));
         if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=' + size + '&h=' + size);
         return sources;
     }
@@ -838,6 +843,8 @@ $(document).ready(function () {
 
     /* ── Build list rows ─────────────────────────────── */
     function rebuildTable(data, keepPage) {
+        const wasVisible = $('#hhTable .res-item.selected').length > 0;
+        const oldPage    = table.page();
         table.clear();
 
         // Keep the current selection if it is still listed, otherwise fall back to the first row
@@ -877,7 +884,18 @@ $(document).ready(function () {
             ];
         });
 
-        table.rows.add(rowsHtml).draw(keepPage ? 'page' : true);   // one batch, one draw
+        table.rows.add(rowsHtml);
+        table.draw();
+
+        // Keep the page you are on. If the selected row was visible, follow it
+        // (an edited name can move it to another page).
+        if (keepPage) {
+            const at   = wasVisible ? data.findIndex(p => String(p.id) === String(selectedId)) : -1;
+            const want = at >= 0 ? Math.floor(at / table.page.len()) : oldPage;
+            const page = Math.min(want, table.page.info().pages - 1);
+            if (page > 0) table.page(page).draw('page');
+        }
+
         updateOverview(data);
         renderInfo(findById(selectedId), true);
     }
@@ -962,7 +980,11 @@ $(document).ready(function () {
         return '<div class="d-flex justify-content-center align-items-center mcl-loader" style="height:260px;background:transparent;">' + svg + '</div>';
     };
 
+    let editedId = null;   // person whose edit form was opened last
+
     window.openInModal = function (url, modalId, contentId) {
+        const ed = /[?&]edit=(\d+)/.exec(url);
+        if (ed) editedId = ed[1];
         const $content = $(contentId);
         $content.html(mclLoaderHtml());   // MCL logo with the loading bar
         let instance = bootstrap.Modal.getOrCreateInstance(document.getElementById(modalId));
@@ -1310,7 +1332,7 @@ $(document).ready(function () {
                 // The head changed, so reload to get the correct relationships
                 loadResidents(true);
             } else {
-                rebuildTable(currentData);
+                rebuildTable(currentData, true);
             }
 
             Swal.fire({
@@ -1399,7 +1421,7 @@ $(document).ready(function () {
             currentData = currentData.filter(x => x.household_id != householdId);
             allResidents = (allResidents || []).filter(x => x.household_id != householdId);
             countMembers(allResidents);
-            rebuildTable(currentData);
+            rebuildTable(currentData, true);
 
             Swal.fire({
                 icon: 'success',
@@ -1419,8 +1441,26 @@ $(document).ready(function () {
 
     $('#resetBtn').on('click', resetFilters);
 
-    // After Add / Edit / Members windows close, something may have changed: fetch again quietly
-    $(document).on('hidden.bs.modal', '#viewModal, #membersModal', function () { loadResidents(true); });
+    /* ── Show edits without refreshing the page ──────────
+       The list, info panel and Overview are fetched again in the background
+       right after something is saved, and when a window closes. */
+    function refreshAfterEdit() {
+        if (editedId !== null) {
+            photoStamp[editedId] = Date.now();   // the photo may have been replaced
+            editedId = null;
+            _lastReply = '';                     // always redraw after an edit
+        }
+        loadResidents(true);
+    }
+
+    let _saveTimer = null;
+    $(document).ajaxSuccess(function (e, xhr, opt) {
+        if (String(opt.type).toUpperCase() !== 'POST' || !/residents\//.test(opt.url)) return;
+        clearTimeout(_saveTimer);
+        _saveTimer = setTimeout(function () { loadResidents(true); }, 300);
+    });
+
+    $(document).on('hidden.bs.modal', '#viewModal, #membersModal', refreshAfterEdit);
 
     loadResidents();   // first load (doesn't wait for the municipality file)
 });
