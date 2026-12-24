@@ -1198,7 +1198,6 @@ a { color:var(--blue); }
         <h3>Overview</h3>
         <table class="meta"><tbody>
             <tr><td>Staff</td><td id="statStaff">0</td></tr>
-            <tr><td><span class="dot on me-1"></span>Online</td><td id="statOnline">0</td></tr>
             <tr><td><i class="bi bi-plus-circle-fill text-success me-1"></i>Inserts</td><td id="statIns">0</td></tr>
             <tr><td><i class="bi bi-pencil-fill text-warning me-1"></i>Updates</td><td id="statUpd">0</td></tr>
             <tr><td><i class="bi bi-trash3-fill text-danger me-1"></i>Deletes</td><td id="statDel">0</td></tr>
@@ -1553,7 +1552,6 @@ function updateOverview() {
         t.online += s.online ? 1 : 0; t.ins += s.ins; t.upd += s.upd; t.del += s.del; t.wl += s.wl;
     });
     $('#statStaff').text(fmt(visible.length));
-    $('#statOnline').text(fmt(t.online));
     $('#statIns').text(fmt(t.ins));
     $('#statUpd').text(fmt(t.upd));
     $('#statDel').text(fmt(t.del));
