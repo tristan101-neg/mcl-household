@@ -207,6 +207,9 @@ a { color:var(--blue); }
 #receivedModal .mcl-loader .mcl-track,
 #membersModal .mcl-loader .mcl-track { stroke:#fff; stroke-opacity:.35; }
 
+/* Admin password box: hides the letters without being a password field (see adminPasswordField) */
+.admin-pass { -webkit-text-security:disc; }
+
 /* ===== Responsive ===== */
 /* Narrower side column (still sticky) */
 @media (max-width:1100px) {
@@ -334,7 +337,7 @@ a { color:var(--blue); }
         <div class="filter-row">
         <div class="f-g">
             <label for="liveSearch">Fullname</label>
-            <input type="text" id="liveSearch" autocomplete="off"
+            <input type="text" id="liveSearch" name="resident_search" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore="true"
                 title='All words must match, in any order. Use "quotes" for an exact phrase, -word to exclude, and OR for alternatives.'>
         </div>
 
@@ -563,13 +566,13 @@ $(document).ready(function () {
             .map(x => x[1]);
     }
 
-    /* ── Avatar fallback chain: voter photo → uploaded photo → placeholder ── */
+    /* ── Avatar fallback chain: uploaded photo (/assets/res-img/) → MCL voter photo → icon ── */
     // size: 128 for the 64px list box (and 2x screens), 240 for the info panel
     function getAvatarSources(p, size) {
         size = size || 128;
         const sources = [];
-        if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=' + size + '&h=' + size);
         if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image));
+        if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=' + size + '&h=' + size);
         return sources;
     }
 
@@ -1118,6 +1121,29 @@ $(document).ready(function () {
             '../residents/members_table.php?household_id=' + p.household_id);
     });
 
+    /* ── Admin password box that no browser autofills ──
+       Browsers look for type="password" and then put the saved username in the
+       nearest text box (the Fullname search). So this is a normal text box whose
+       letters are hidden with CSS. Very old browsers without that CSS get a real
+       password box, so the password is never shown. */
+    function adminPasswordField(id) {
+        const canMask = !!(window.CSS && CSS.supports && CSS.supports('-webkit-text-security', 'disc'));
+        return `<input type="${canMask ? 'text' : 'password'}" id="${id}"
+                    class="form-control rounded-0 admin-pass"
+                    placeholder="Enter admin password" aria-label="Admin password"
+                    autocomplete="${canMask ? 'off' : 'new-password'}"
+                    autocapitalize="off" autocorrect="off" spellcheck="false"
+                    data-lpignore="true" data-1p-ignore data-bwignore="true" data-form-type="other"
+                    style="width:100%; margin:0;">`;
+    }
+
+    /* Lock the Fullname search while any popup is open: browsers don't fill read-only boxes */
+    (function () {
+        const search = document.getElementById('liveSearch');
+        const sync   = () => { search.readOnly = document.body.classList.contains('swal2-shown'); };
+        new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    })();
+
     /* ── Delete with Admin Password (with Household Head replacement) ── */
     $(document).on('click', '.deleteBtn', function () {
         const p = findById($(this).data('id'));
@@ -1222,11 +1248,7 @@ $(document).ready(function () {
                         Enter admin password to continue.
                     </div>
                     <div class="mt-3">
-                        <input type="password" id="adminPassword"
-                            class="form-control rounded-0"
-                            placeholder="Enter admin password"
-                            autocomplete="off"
-                            style="width:100%; margin:0;">
+                        ${adminPasswordField('adminPassword')}
                     </div>
                 </div>
             `,
@@ -1322,11 +1344,7 @@ $(document).ready(function () {
                         This deletes every resident under this household and cannot be undone.
                     </div>
                     <div class="mt-3">
-                        <input type="password" id="adminPasswordHH"
-                            class="form-control rounded-0"
-                            placeholder="Enter admin password"
-                            autocomplete="off"
-                            style="width:100%; margin:0;">
+                        ${adminPasswordField('adminPasswordHH')}
                     </div>
                 </div>
             `,

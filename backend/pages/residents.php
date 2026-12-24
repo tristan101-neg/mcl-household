@@ -702,12 +702,12 @@ $(document).ready(function () {
         });
     }
 
-    /* ── Avatar fallback chain: voter photo → uploaded photo → placeholder ── */
+    /* ── Avatar fallback chain: uploaded photo (res-img) → voter photo → placeholder ── */
     function getAvatarSources(p) {
         const sources = [];
+        if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image));
         // 128px is plenty for the 64px list box (and 2x screens)
         if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=128&h=128');
-        if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image));
         return sources;
     }
 
@@ -969,7 +969,7 @@ $(document).ready(function () {
             U: '<i class="bi bi-question-circle-fill text-warning ms-1" title="UNDECIDED"></i>'
         };
 
-        // Photo priority: voter DB picture → uploaded profile_image →
+        // Photo priority: uploaded profile_image (res-img) → voter DB picture →
         // gender placeholder icon → initials as final fallback.
         const rows = (data || []).map(function (p) {
             const age = (p.age > 0) ? p.age : calculateAge(p.birthday);
@@ -1300,6 +1300,18 @@ $(document).ready(function () {
         });
     });
 
+    /* Edit window preview: uploaded photo (res-img) → voter photo → gender placeholder.
+       A photo that fails to load moves on to the next one. */
+    function showEditPreview(p) {
+        const queue = getAvatarSources(p);
+        queue.push('/assets/icon/' + (p.sex === 'FEMALE' ? 'female' : 'male') + '.png');
+        const $preview = $('#editPhotoPreview').off('error').on('error', function () {
+            if (queue.length) $(this).attr('src', queue.shift());
+            else $(this).off('error');
+        });
+        $preview.attr('src', queue.shift());
+    }
+
     /* ── Edit Photo / Birthday / ID Type / ID Number / Remarks ── */
     $(document).on('click', '.editPhotoBtn', function () {
         const id = $(this).data('id');
@@ -1330,16 +1342,7 @@ $(document).ready(function () {
             if (res && res.success) $('#editRemarks').val(res.remarks || '');
         });
 
-        // Photo preview: voter photo → uploaded photo → gender placeholder
-        const gender      = p.sex === 'FEMALE' ? 'female' : 'male';
-        const placeholder = '/assets/icon/' + gender + '.png';
-        const sources     = getAvatarSources(p);
-        const $preview    = $('#editPhotoPreview');
-
-        $preview.off('error').on('error', function () {
-            $(this).off('error').attr('src', placeholder);
-        });
-        $preview.attr('src', sources.length ? sources[0] : placeholder);
+        showEditPreview(p);
         $('#editPhotoFile').val('');
         // Delete button only appears when an uploaded photo exists
         $('#deletePhotoBtn').toggle(!!(p.profile_image || '').toString().trim());
@@ -1437,10 +1440,7 @@ $(document).ready(function () {
                 rebuildTable(currentData);
 
                 // Update preview: voter photo if there is one, otherwise placeholder
-                const gender      = p.sex === 'FEMALE' ? 'female' : 'male';
-                const placeholder = '/assets/icon/' + gender + '.png';
-                const sources     = getAvatarSources(p);
-                $('#editPhotoPreview').attr('src', sources.length ? sources[0] : placeholder);
+                showEditPreview(p);
                 $('#editPhotoFile').val('');
                 $btn.hide();
 

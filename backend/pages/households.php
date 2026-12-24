@@ -551,13 +551,13 @@ $(document).ready(function () {
             .map(x => x[1]);
     }
 
-    /* ── Avatar fallback chain: voter photo → uploaded photo → placeholder ── */
+    /* ── Avatar fallback chain: uploaded photo (res-img) → voter photo → placeholder ── */
     // size: 128 for the 64px list box (and 2x screens), 240 for the info panel
     function getAvatarSources(p, size) {
         size = size || 128;
         const sources = [];
-        if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=' + size + '&h=' + size);
         if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image));
+        if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=' + size + '&h=' + size);
         return sources;
     }
 
