@@ -518,7 +518,7 @@ body.modal-open { overflow: hidden !important; padding-right: 0 !important; }
                 <?php if (in_array($role, ['admin', 'encoder'])): ?>
                 <a href="/backend/pages/staff_performance.php" class="nav-item <?= $page === 'staff_performance.php' ? 'active' : '' ?>">Staff Performance</a>
                 <a href="/backend/pages/import_csv.php" class="nav-item <?= $page === 'import_csv.php' ? 'active' : '' ?>">Upload</a>
-                <a href="/backend/pages/edit_res.php" id="editResLink" class="nav-item <?= $page === 'edit_res.php' ? 'active' : '' ?>">Alter Records</a>
+                <a href="/backend/pages/edit_res.php" id="editResLink" class="nav-item <?= $page === 'edit_res.php' ? 'active' : '' ?>">Manage Household</a>
                 <?php endif; ?>
 
                 <a href="/backend/pages/report.php" class="nav-item <?= $page === 'report.php' ? 'active' : '' ?>">Generate Report</a>
