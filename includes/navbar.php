@@ -383,16 +383,16 @@ body.modal-open { overflow: hidden !important; padding-right: 0 !important; }
 .am-pill-popup .swal2-html-container { order: 1; margin: 0 !important; padding: 18px 20px 20px !important; width: 100% !important; text-align: left !important; overflow: visible !important; }
 .am-pill-sub { font-size: .85rem; color: var(--muted); text-align: left; margin: 0 0 16px; }
 
-/* X button in the title bar: light grey on hover */
-.am-pill-close { position: absolute !important; top: 8px !important; right: 8px !important; width: 36px !important; height: 36px !important; margin: 0 !important; padding: 0 0 3px 0 !important; font-size: 1.5rem !important; line-height: 1 !important; color: var(--muted) !important; background: transparent !important; border-radius: 0 !important; box-shadow: none !important; outline: none !important; transition: background .12s, color .12s; }
+/* X button: flush in the corner of the title bar, red on hover (same as the Household popups) */
+.swal2-popup .am-pill-close { position: absolute !important; top: 0 !important; right: 0 !important; width: 52px !important; height: 51px !important; margin: 0 !important; padding: 0 !important; display: flex !important; align-items: center; justify-content: center; font-size: 1rem !important; line-height: 1 !important; color: var(--ink) !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; outline: none !important; z-index: 10; transition: background .12s, color .12s; }
 .swal2-popup .am-pill-close:hover,
-.swal2-popup .am-pill-close:focus,
-.swal2-popup .am-pill-close:focus-visible { background: var(--panel) !important; color: var(--ink) !important; box-shadow: none !important; outline: none !important; }
+.swal2-popup .am-pill-close:focus-visible { background: var(--red) !important; color: #fff !important; }
 
 /* Label above the field, field with a 1px line (blue on focus) */
 .am-field { display: flex; flex-direction: column; gap: 6px; }
 .am-field label { order: -1; font-size: .72rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .am-field input { width: 100%; height: 40px; padding: 0 12px; font: .9rem var(--font); color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 0; outline: none; transition: border-color .15s; }
+.am-field input.am-masked { -webkit-text-security: disc; }   /* dots, without being a password field the browser fills in */
 .am-field input:hover { border-color: #b8b8bc; }
 .am-field input:focus { border-color: var(--blue); box-shadow: none; }
 .am-field:focus-within label { color: var(--blue); }
@@ -650,6 +650,10 @@ body.modal-open { overflow: hidden !important; padding-right: 0 !important; }
 function requireAdminPasswordThenGo(targetUrl) {
     var layoutEl = document.querySelector('.layout');
 
+    // Browsers fill saved passwords into type="password" even with autocomplete="off".
+    // A text field masked with CSS dots is left empty; old browsers keep type="password".
+    var canMask = !!(window.CSS && CSS.supports && CSS.supports('-webkit-text-security', 'disc'));
+
     Swal.fire({
         title: 'Enter your password',
         width: 400,
@@ -657,13 +661,16 @@ function requireAdminPasswordThenGo(targetUrl) {
             <div class="am-pill-sub">Confirm it\u2019s you to open Settings</div>
             <div class="am-field">
                 <label for="am_swal_password">Password</label>
-                <input type="password" id="am_swal_password" autocomplete="current-password">
+                <input type="${canMask ? 'text' : 'password'}" id="am_swal_password" class="am-masked"
+                    autocomplete="${canMask ? 'off' : 'new-password'}" autocapitalize="off" autocorrect="off" spellcheck="false"
+                    data-lpignore="true" data-1p-ignore data-bwignore>
             </div>
             <div id="am_swal_error" class="am-error-label" role="alert"></div>
             <label class="am-show"><input type="checkbox" id="am_swal_show"> Show password</label>
         `,
         showCancelButton: true,
         showCloseButton: true,
+        closeButtonHtml: '<i class="bi bi-x-lg"></i>',
         confirmButtonText: 'Next',
         cancelButtonText: 'Cancel',
         reverseButtons: true,
@@ -704,7 +711,8 @@ function requireAdminPasswordThenGo(targetUrl) {
             inp.addEventListener('input', clearError);
 
             showBox.addEventListener('change', function () {
-                inp.type = this.checked ? 'text' : 'password';
+                if (canMask) inp.classList.toggle('am-masked', !this.checked);
+                else inp.type = this.checked ? 'text' : 'password';
                 inp.focus();
             });
         },
