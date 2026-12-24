@@ -274,6 +274,8 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .f-g select:disabled { background-color:var(--panel); cursor:not-allowed; color:var(--muted); }
 .s-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:42px; padding:0 22px; font:600 .85rem var(--font); border:1px solid var(--blue); border-radius:2px; background:#fff; color:var(--blue); cursor:pointer; transition:background .15s, color .15s; }
 .s-btn:hover { background:var(--blue); color:#fff; }
+.s-btn.green { border-color:#198754; color:#198754; }
+.s-btn.green:hover { background:#198754; color:#fff; }
 
 /* Options: same look as Landscape / Portrait (round, plain text), but more than one can be ticked */
 .f-checks { display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; padding-top:4px; }
@@ -293,7 +295,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .rp-card .form-control:hover, .rp-card .form-select:hover:not(:disabled),
 .rp-card .form-control:focus, .rp-card .form-select:focus { border-color:var(--blue); box-shadow:none; }
 .rp-actions { display:flex; flex-wrap:wrap; gap:8px; }
-.rp-actions .btn { border-radius:999px; padding-left:.9rem; padding-right:.9rem; }
 .rp-card .btn { border-radius:2px; }
 
 /* Columns dropdown */
@@ -325,8 +326,8 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
             <span class="badge rounded-pill rp-count ms-1"><span id="rp_reportVisibleCount">0</span> shown</span>
         </h2>
         <div class="rp-actions">
-            <button type="button" id="rp_reportPrintBtn" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"><i class="bi bi-printer-fill"></i> Print PDF</button>
-            <button type="button" id="rp_reportExcelBtn" class="btn btn-sm btn-outline-success d-flex align-items-center gap-1"><i class="bi bi-file-earmark-excel"></i> Export CSV</button>
+            <button type="button" id="rp_reportPrintBtn" class="s-btn"><i class="bi bi-printer-fill"></i> Print PDF</button>
+            <button type="button" id="rp_reportExcelBtn" class="s-btn green"><i class="bi bi-file-earmark-excel"></i> Export CSV</button>
         </div>
     </div>
 
