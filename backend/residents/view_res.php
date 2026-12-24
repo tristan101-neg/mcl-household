@@ -294,11 +294,14 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 
 #viewContent .modal-title { font-size:1.15rem; font-weight:600; line-height:1.3; }
 
-/* Header with the flat close button: fills the right corner, red on hover (same as the QR / ID popup) */
-#viewContent .vm-head { padding:0 0 0 1rem; min-height:48px; align-items:stretch; }
+/* Light border around the modal (not while the loader is showing) */
+#viewModal .modal-content:has(#viewModalBody) { border:1px solid #dcdcde; }
+
+/* Header with the flat close button: fills the right corner, red on hover (same as the Settings password and Edit modals) */
+#viewContent .vm-head { padding:0 0 0 1rem; min-height:52px; align-items:stretch; }
 #viewContent .vm-head .modal-title { align-self:center; padding:10px 12px 10px 0; }
 .vm-close {
-    flex:none; width:48px; min-height:47px; margin:0 0 0 auto; padding:0;
+    flex:none; width:52px; min-height:51px; margin:0 0 0 auto; padding:0;
     display:flex; align-items:center; justify-content:center;
     font-size:1rem; line-height:1; color:#1e1e1e;
     background:transparent; border:0; cursor:pointer;
@@ -316,11 +319,11 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 /* ── PERSONAL INFO TABLE ── */
 #viewModalBody .personal-info-left {
     margin-bottom:0; width:100%;
-    --bs-table-border-color:#dbd4d4; --bs-border-color:#dbd4d4;
+    --bs-table-border-color:#dcdcde; --bs-border-color:#dcdcde;
 }
 #viewModalBody .personal-info-left,
 #viewModalBody .personal-info-left > :not(caption) > *,
-#viewModalBody .personal-info-left > :not(caption) > * > * { border-color:#dbd4d4 !important; }
+#viewModalBody .personal-info-left > :not(caption) > * > * { border-color:#dcdcde !important; }
 #viewModalBody .personal-info-left > tbody { border-top:0 !important; }
 #viewModalBody .personal-info-left th,
 #viewModalBody .personal-info-left td { padding-left:.7rem !important; }
@@ -335,7 +338,7 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 /* Double border: outer = thin (photo-col), inner = bold (photo-frame), white gap between */
 #viewModalBody .photo-col {
     flex:0 0 25%; width:25%; max-width:285px; min-height:330px;   /* capped so the photo keeps its portrait shape on wide screens */
-    border:1px solid #dbd4d4; border-right:0; background:#fff;
+    border:1px solid #dcdcde; border-right:0; background:#fff;
     padding:6px; box-sizing:border-box;
 }
 #viewModalBody .photo-frame {
@@ -346,6 +349,9 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 }
 
 /* ── ASSISTANCE TABLE ── */
+#viewModalBody .table-responsive .table,
+#viewModalBody .table-responsive .table > :not(caption) > *,
+#viewModalBody .table-responsive .table > :not(caption) > * > * { border-color:#dcdcde; }
 #viewModalBody .table-responsive th { white-space:nowrap; font-size:.82rem; }
 
 /* ── TABLET (768px–991px) ── */
@@ -361,7 +367,7 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
     #viewModalBody .photo-col {
         width:auto !important; flex:0 0 auto; min-height:0;
         align-self:center; margin-bottom:10px;
-        border-right:1px solid #dbd4d4;
+        border-right:1px solid #dcdcde;
     }
     #viewModalBody .photo-frame {
         flex:none !important; width:150px; aspect-ratio:3/4;
@@ -379,7 +385,7 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
     #viewModalBody .personal-info-left tr,
     #viewModalBody .personal-info-left th,
     #viewModalBody .personal-info-left td { display:block; width:100%; height:auto; }
-    #viewModalBody .personal-info-left tr { border-bottom:1px solid #dbd4d4; padding:6px 0; }
+    #viewModalBody .personal-info-left tr { border-bottom:1px solid #dcdcde; padding:6px 0; }
     #viewModalBody .personal-info-left th,
     #viewModalBody .personal-info-left td { border:0 !important; padding:0 .7rem !important; }
     #viewModalBody .personal-info-left th { font-size:.7rem; color:#6b6a66; white-space:normal; }
@@ -391,7 +397,7 @@ $isFemale = strtolower($person['sex'] ?? '') === 'female';
 </style>
 
 <!-- MODAL HEADER -->
-<div class="modal-header vm-head text-dark" style="background-color: #ffffff; border-bottom: 1px solid #dee2e6;">
+<div class="modal-header vm-head text-dark" style="background-color: #ffffff; border-bottom: 1px solid #dcdcde;">
 <?php $personVoterStatus = $personVoterData['status'] ?? null; ?>
 
     <h5 class="modal-title" style="word-break:break-word;min-width:0;">
