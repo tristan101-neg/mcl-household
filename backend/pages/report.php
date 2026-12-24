@@ -259,6 +259,8 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .rp-head h2 { font-family:var(--display); font-size:1.25rem; font-weight:700; text-transform:uppercase; letter-spacing:.02em; margin:0; }
 
 /* ===== Filter bar on top: same look as the Household page ===== */
+.badge.rp-count { padding:.4em .9em; font-size:.75rem; font-weight:600; color:var(--blue); background:transparent; border:1px solid var(--blue); vertical-align:middle; }
+
 .rp-filters { margin:20px 0 28px; }
 .rp-filters h3 { font-size:1.15rem; font-weight:600; line-height:1.3; margin:0 0 4px; }
 .rp-filters p { font-size:.85rem; margin:0 0 14px; }
@@ -319,7 +321,7 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 
     <div class="rp-head">
         <h2><i class="bi bi-file-earmark-bar-graph me-1"></i> Generate Report
-            <span class="badge bg-primary ms-1" style="font-size:.75rem;border-radius:2px;"><span id="rp_reportVisibleCount">0</span> shown</span>
+            <span class="badge rounded-pill rp-count ms-1"><span id="rp_reportVisibleCount">0</span> shown</span>
         </h2>
         <div class="rp-actions">
             <button type="button" id="rp_reportPrintBtn" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"><i class="bi bi-printer-fill"></i> Print PDF</button>
@@ -348,6 +350,8 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 
     <!-- ===== TOP: filters (same look as the Household page) ===== -->
     <section class="rp-filters">
+        <h3>Find Residents</h3>
+        <p>Choose a municipality and barangay to print or export.</p>
 
         <div class="filter-row">
             <div class="f-g">
