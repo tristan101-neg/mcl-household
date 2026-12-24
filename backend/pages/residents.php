@@ -67,9 +67,11 @@ a { color:var(--blue); }
 .side.side-ov { grid-column:3; }
 .side-filter { grid-column:1 / -1; grid-row:1; }
 
-/* While the data loads: one icon in the center; list, profile and overview stay hidden */
+/* While the data loads: one MCL loader in the center; list, profile and overview stay hidden */
 .page-loader { display:none; grid-column:1 / -1; min-height:45vh; align-items:center; justify-content:center; }
 .page-loader .spinner-border { width:3rem; height:3rem; color:var(--blue); }
+.page-loader .mcl-svg { width:190px; }
+.page-loader .mcl-track { stroke:var(--line); stroke-opacity:1; }   /* visible on the white page */
 .cols.is-loading .page-loader { display:flex; }
 .cols.is-loading #tableView, .cols.is-loading .side-stack { display:none; }
 
@@ -352,8 +354,17 @@ a { color:var(--blue); }
 <main class="wrap">
   <div class="cols is-loading" id="pageCols">
 
-    <!-- ===== Loading icon (hidden once the data arrives) ===== -->
-    <div class="page-loader" role="status" aria-label="Loading"><div class="spinner-border"></div></div>
+    <!-- ===== MCL loader (removed once the data arrives) ===== -->
+    <div class="page-loader mcl-loader" id="pageLoader" role="status" aria-label="Loading"></div>
+    <script>
+    /* MCL_LOADER_SVG comes from navbar.php; falls back to a plain spinner */
+    function pageLoading(on) {
+        document.getElementById('pageLoader').innerHTML = !on ? ''
+            : (typeof MCL_LOADER_SVG !== 'undefined' ? MCL_LOADER_SVG : '<div class="spinner-border"></div>');
+        document.getElementById('pageCols').classList.toggle('is-loading', on);
+    }
+    pageLoading(true);
+    </script>
 
     <!-- ===== LEFT: resident grid (image + name) ===== -->
     <div id="tableView">
@@ -1067,7 +1078,7 @@ $(document).ready(function () {
         clearTimeout(_loadingTimer);
         _loadingTimer = setTimeout(function () {
             isLoading = true;
-            $('#pageCols').addClass('is-loading');
+            pageLoading(true);
             showMessage('', '…');
         }, 200);
     }
@@ -1075,7 +1086,7 @@ $(document).ready(function () {
     function stopLoading() {
         clearTimeout(_loadingTimer);
         isLoading = false;
-        $('#pageCols').removeClass('is-loading');
+        pageLoading(false);
         setEmptyText('No residents found.');
     }
 
