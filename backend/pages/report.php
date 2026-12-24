@@ -57,7 +57,6 @@ function rp_date(?string $v): string
 
 $rows           = [];
 $municipalities = [];
-$programSet     = [];
 $locationData   = [];
 $loadError      = '';
 $loadDetail     = '';
@@ -156,7 +155,6 @@ try {
                 }
                 $d = rp_date($b['dt'] ?? '');
                 if ($d !== '') $benefits[$pid]['dates'][] = $d;
-                if ($prog !== '') $programSet[$prog] = true;
             }
         } else {
             $loadWarnings[] = 'received_benefits: could not find the person id column, so assistance is empty.';
@@ -228,10 +226,7 @@ try {
                 $lastDate,
             ],
             'h' => $r['f_household_id'] !== null ? (string)$r['f_household_id'] : '',
-            'd' => $dates,
-            's' => $isSpg,
             'a' => ($programsTxt !== '' || $dates) ? 1 : 0,
-            'x' => $sex,
             'n' => mb_strtoupper((string)$r['f_name']),
         ];
     }
@@ -243,8 +238,6 @@ try {
 
 $municipalities = array_keys($municipalities);
 sort($municipalities, SORT_NATURAL | SORT_FLAG_CASE);
-$programs = array_keys($programSet);
-sort($programs, SORT_NATURAL | SORT_FLAG_CASE);
 foreach ($locationData as $m => $b) {
     $b = array_keys($b);
     sort($b, SORT_NATURAL | SORT_FLAG_CASE);
@@ -316,7 +309,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
         </h2>
         <div class="rp-actions">
             <button type="button" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1" id="rp_reportResetBtn"><i class="bi bi-arrow-counterclockwise"></i> Reset Filters</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1" id="rp_reportClearDates"><i class="bi bi-x-circle"></i> Clear Dates</button>
             <button type="button" id="rp_reportPrintBtn" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"><i class="bi bi-printer-fill"></i> Print PDF</button>
             <button type="button" id="rp_reportExcelBtn" class="btn btn-sm btn-outline-success d-flex align-items-center gap-1"><i class="bi bi-file-earmark-excel"></i> Export CSV</button>
         </div>
@@ -369,9 +361,9 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
                     <span>Column usage:</span>
                     <div class="d-flex align-items-center gap-2">
                         <div style="flex:1;height:6px;background:#e9ecef;overflow:hidden;">
-                            <div id="rp_colMeterFill" style="height:100%;width:0%;transition:width .3s,background .3s;"></div>
+                            <div id="rp_colMeterFill" style="height:100%;width:100%;transition:width .3s,background .3s;"></div>
                         </div>
-                        <span id="rp_colMeterPct" style="min-width:32px;text-align:right;font-weight:600;">0%</span>
+                        <span id="rp_colMeterPct" style="min-width:42px;text-align:right;font-weight:600;">100%</span>
                         <span id="rp_colMeterText" style="white-space:nowrap;"></span>
                     </div>
 
@@ -445,31 +437,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
                             <option value="">All Barangays</option>
                         </select>
                     </div>
-                    <div>
-                        <label class="form-label mb-1">Program</label>
-                        <select id="rp_reportAssistFilter" class="form-select form-select-sm">
-                            <option value="">All Programs</option>
-                            <?php foreach ($programs as $pg): ?>
-                                <option value="<?= htmlspecialchars($pg) ?>"><?= htmlspecialchars($pg) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label mb-1">Sex</label>
-                        <select id="rp_reportSexFilter" class="form-select form-select-sm">
-                            <option value="">All</option>
-                            <option value="MALE">Male</option>
-                            <option value="FEMALE">Female</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label mb-1">Date From</label>
-                        <input type="date" id="rp_reportDateFrom" class="form-control form-control-sm">
-                    </div>
-                    <div>
-                        <label class="form-label mb-1">Date To</label>
-                        <input type="date" id="rp_reportDateTo" class="form-control form-control-sm">
-                    </div>
                 </div>
             </div>
         </div>
@@ -479,10 +446,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
             <div class="rp-card-h"><div class="panel-section-title mb-0"><i class="bi bi-ui-checks"></i> Options</div></div>
             <div class="rp-card-b">
                 <div class="f-checks">
-                    <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="rp_reportSpgFilter">
-                        <label class="form-check-label fw-semibold" for="rp_reportSpgFilter"><i class="bi bi-person-check-fill text-success me-1"></i> SPG Voters Only</label>
-                    </div>
                     <div class="form-check mb-0">
                         <input class="form-check-input" type="checkbox" id="rp_reportAssistOnlyFilter">
                         <label class="form-check-label fw-semibold" for="rp_reportAssistOnlyFilter"><i class="bi bi-gift-fill text-warning me-1"></i> With Assistance Only</label>
@@ -550,7 +513,7 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
         { idx:20, label:'Date Received',          locked:false },
     ];
 
-    /* Row = { c:[col1..col20], h, d, s, a, x, n } */
+    /* Row = { c:[col1..col20], h, a, n } */
     let REPORT = null;
     let reportView = [];
     const cellVal = (row, ci) => ci === 0 ? String(row._i ?? '') : (row.c[ci - 1] ?? '');
@@ -634,10 +597,10 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
         const warnAt  = warnThreshold();
         const checked = document.querySelectorAll('#rp_columnCheckboxes .col-check:checked').length;
         document.getElementById('rp_colCount').textContent = checked + ' / ' + COLUMNS.length;
-        const pct     = Math.min(100, Math.round((checked / maxCols) * 100));
+        const pct     = Math.round((checked / COLUMNS.length) * 100);   // all columns ticked = 100%
 
         rp_colMeterPct.textContent  = pct + '%';
-        rp_colMeterText.textContent = checked + ' / ' + maxCols + ' safe';
+        rp_colMeterText.textContent = checked + ' / ' + COLUMNS.length + ' columns';
 
         const overflow = checked > maxCols || pdfCritical;
         const caution  = !overflow && checked >= warnAt;
@@ -736,14 +699,9 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
     // ── Filters ──────────────────────────────────────────────────────────
     const rp_reportMuniFilter   = document.getElementById('rp_reportMuniFilter');
     const rp_reportBrgyFilter   = document.getElementById('rp_reportBrgyFilter');
-    const rp_reportAssistFilter = document.getElementById('rp_reportAssistFilter');
-    const rp_reportDateFrom     = document.getElementById('rp_reportDateFrom');
-    const rp_reportDateTo       = document.getElementById('rp_reportDateTo');
-    const rp_reportSpgFilter    = document.getElementById('rp_reportSpgFilter');
     const reportAssistOnly   = document.getElementById('rp_reportAssistOnlyFilter');
     const reportHouseholdEl  = document.getElementById('rp_reportHouseholdFilter');
     const reportHighlightEl  = document.getElementById('rp_reportHighlightHeadFilter');
-    const reportSexEl        = document.getElementById('rp_reportSexFilter');
     const rp_reportVisibleCount = document.getElementById('rp_reportVisibleCount');
 
     rp_reportMuniFilter.addEventListener('change', function () {
@@ -759,26 +717,16 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
         filterReportTable();
     });
 
-    [rp_reportBrgyFilter, rp_reportAssistFilter, rp_reportDateFrom, rp_reportDateTo,
-     rp_reportSpgFilter, reportAssistOnly, reportSexEl, reportHouseholdEl
-    ].forEach(el => el.addEventListener('change', filterReportTable));
-
-    document.getElementById('rp_reportClearDates').addEventListener('click', function () {
-        rp_reportDateFrom.value = ''; rp_reportDateTo.value = ''; filterReportTable();
-    });
+    [rp_reportBrgyFilter, reportAssistOnly, reportHouseholdEl]
+        .forEach(el => el.addEventListener('change', filterReportTable));
 
     document.getElementById('rp_reportResetBtn').addEventListener('click', function () {
         rp_reportMuniFilter.value = '';
         rp_reportBrgyFilter.innerHTML = '<option value="">All Barangays</option>';
         rp_reportBrgyFilter.disabled  = true;
-        rp_reportAssistFilter.value   = '';
-        rp_reportDateFrom.value       = '';
-        rp_reportDateTo.value         = '';
-        rp_reportSpgFilter.checked    = false;
         reportAssistOnly.checked   = false;
         reportHouseholdEl.checked  = false;
         reportHighlightEl.checked  = false;
-        reportSexEl.value          = '';
         filterReportTable();
     });
 
@@ -788,26 +736,13 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 
         const filterMuni   = rp_reportMuniFilter.value.trim();
         const filterBrgy   = rp_reportBrgyFilter.value.trim();
-        const filterAssist = rp_reportAssistFilter.value.toLowerCase().trim();
-        const dateFrom     = rp_reportDateFrom.value;
-        const dateTo       = rp_reportDateTo.value;
-        const filterSpg    = rp_reportSpgFilter.checked;
         const filterAssistOnlyVal = reportAssistOnly.checked;
         const filterHousehold     = reportHouseholdEl.checked;
-        const filterSex    = reportSexEl.value.trim();
 
         const matched = REPORT.filter(r => {
             if (filterMuni && r.c[3] !== filterMuni) return false;
             if (filterBrgy && r.c[2] !== filterBrgy) return false;
-            if (filterAssist && !r.c[18].toLowerCase().includes(filterAssist)) return false;
-            if (filterSpg && r.s !== 1) return false;
-            if (filterSex && r.x !== filterSex) return false;
             if (filterAssistOnlyVal && r.a !== 1) return false;
-            if (dateFrom || dateTo) {
-                if (!r.d.length) return false;
-                const ok = r.d.some(d => !(dateFrom && d < dateFrom) && !(dateTo && d > dateTo));
-                if (!ok) return false;
-            }
             return true;
         });
 
