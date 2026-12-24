@@ -67,6 +67,12 @@ a { color:var(--blue); }
 .side.side-ov { grid-column:3; }
 .side-filter { grid-column:1 / -1; grid-row:1; }
 
+/* While the data loads: one icon in the center; list, profile and overview stay hidden */
+.page-loader { display:none; grid-column:1 / -1; min-height:45vh; align-items:center; justify-content:center; }
+.page-loader .spinner-border { width:3rem; height:3rem; color:var(--blue); }
+.cols.is-loading .page-loader { display:flex; }
+.cols.is-loading #tableView, .cols.is-loading .side-stack { display:none; }
+
 /* ===== Resident grid (image + name cards) ===== */
 #hhTable { width:100% !important; border:0 !important; --col-age:72px; --col-recv:120px; }
 
@@ -344,7 +350,10 @@ a { color:var(--blue); }
 <?php include __DIR__ . '/../../includes/navbar.php'; ?>
 
 <main class="wrap">
-  <div class="cols">
+  <div class="cols is-loading" id="pageCols">
+
+    <!-- ===== Loading icon (hidden once the data arrives) ===== -->
+    <div class="page-loader" role="status" aria-label="Loading"><div class="spinner-border"></div></div>
 
     <!-- ===== LEFT: resident grid (image + name) ===== -->
     <div id="tableView">
@@ -381,7 +390,7 @@ a { color:var(--blue); }
                 </div>
             </div>
         </div>
-        <h3 id="infoName">Loading…</h3>
+        <h3 id="infoName"></h3>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
 
@@ -832,7 +841,7 @@ $(document).ready(function () {
         if (!p) {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
-            $('#infoName').text(isLoading ? 'Loading…' : 'No resident selected');
+            $('#infoName').text(isLoading ? '' : 'No resident selected');
             $('#infoMeta').empty();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
@@ -898,7 +907,7 @@ $(document).ready(function () {
         destroy: true,
         autoWidth: false,
         deferRender: true,
-        language: { emptyTable: 'Loading…' /* becomes 'No residents found.' when the data has arrived */ },
+        language: { emptyTable: '' /* becomes 'No residents found.' when the data has arrived */ },
         drawCallback: function (settings) {
             highlightSelected();
             paintCounts();   // rows render lazily (deferRender), so fill counts on every draw
@@ -1037,7 +1046,7 @@ $(document).ready(function () {
         return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
     }
 
-    /* ── "Loading…" while the data is on its way ── */
+    /* ── Loading icon while the data is on its way ── */
     let _loadingTimer = null;
 
     function setEmptyText(text) { table.settings()[0].oLanguage.sEmptyTable = text; }
@@ -1053,18 +1062,20 @@ $(document).ready(function () {
         $('#statNote').text('');
     }
 
-    // Later searches wait a moment first, so quick answers don't flash "Loading…"
+    // Later searches wait a moment first, so quick answers don't flash the loading icon
     function startLoading() {
         clearTimeout(_loadingTimer);
         _loadingTimer = setTimeout(function () {
             isLoading = true;
-            showMessage('Loading…', '…');
+            $('#pageCols').addClass('is-loading');
+            showMessage('', '…');
         }, 200);
     }
 
     function stopLoading() {
         clearTimeout(_loadingTimer);
         isLoading = false;
+        $('#pageCols').removeClass('is-loading');
         setEmptyText('No residents found.');
     }
 

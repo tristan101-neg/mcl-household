@@ -46,6 +46,12 @@ a { color:var(--blue); }
 /* Wide screens: wrapper is ignored, so both asides remain separate grid columns */
 .side-stack { display:contents; }
 
+/* While the data loads: one icon in the center; list, profile and overview stay hidden */
+.page-loader { display:none; grid-column:1 / -1; min-height:45vh; align-items:center; justify-content:center; }
+.page-loader .spinner-border { width:3rem; height:3rem; color:var(--blue); }
+.cols.is-loading .page-loader { display:flex; }
+.cols.is-loading #tableView, .cols.is-loading .side-stack { display:none; }
+
 /* ===== Resident grid (image + name cards) ===== */
 #hhTable { width:100% !important; border:0 !important; --col-age:64px; --col-mem:80px; }
 
@@ -248,7 +254,10 @@ a { color:var(--blue); }
 <?php include __DIR__ . '/../../includes/navbar.php'; ?>
 
 <main class="wrap">
-  <div class="cols">
+  <div class="cols is-loading" id="pageCols">
+
+    <!-- ===== Loading icon (hidden once the data arrives) ===== -->
+    <div class="page-loader" role="status" aria-label="Loading"><div class="spinner-border"></div></div>
 
     <!-- ===== LEFT: resident grid (image + name) ===== -->
     <div id="tableView">
@@ -278,7 +287,7 @@ a { color:var(--blue); }
                 </div>
             </div>
         </div>
-        <h3 id="infoName">Loading…</h3>
+        <h3 id="infoName"></h3>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
     </aside>
@@ -762,7 +771,7 @@ $(document).ready(function () {
         destroy: true,
         autoWidth: false,
         deferRender: true,
-        language: { emptyTable: 'Loading…' },
+        language: { emptyTable: '' },
         drawCallback: function (settings) {
             highlightSelected();
             paintMembers();
@@ -909,12 +918,14 @@ $(document).ready(function () {
                 table.settings()[0].oLanguage.sEmptyTable = 'No household heads found.';
                 allResidents = sortByNameAsc(Array.isArray(data) ? data : []);
                 countMembers(allResidents);
+                $('#pageCols').removeClass('is-loading');
                 triggerSearch(keepSelection);
             },
             error: function (xhr, status) {
                 if (status === 'abort') return;
                 console.error('AJAX ERROR:', xhr.responseText);
                 if (allResidents !== null) return;   // the list on screen is still usable
+                $('#pageCols').removeClass('is-loading');
                 $('#hhTable td.dt-empty').text(xhr.status === 401
                     ? 'Your session has ended. Please log in again.'
                     : 'Could not load the list. Please refresh the page.');
