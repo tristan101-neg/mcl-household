@@ -6,7 +6,7 @@ session_write_close();   // release the session lock so parallel requests don't 
 require_once __DIR__ . '/../../includes/config.php';
 $db = getDB();
 
-/* ── Received-assistance counts per person (JSON, used by the Received column) ──
+/* ── Received-assistance counts per person (JSON, used by the info panel) ──
    Answered BEFORE header.php loads, so this request stays light.
    Called on page load and again after the Received modal closes.           */
 if (isset($_GET['counts'])) {
@@ -58,64 +58,112 @@ require_once __DIR__ . '/../../includes/header.php';
 body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--ink); -webkit-font-smoothing:antialiased; }
 a { color:var(--blue); }
 
-/* 1180px wrap: filter bar on top, then the list (all details as columns) */
+/* 1180px wrap: filter bar on top, then 3 columns: list | selected info | overview */
 .wrap { max-width:1180px; margin:0 auto; padding:0 24px; }
-.cols { display:grid; grid-template-columns:minmax(0,1fr); gap:28px; padding:32px 0 64px; }
-.side-filter { order:-1; }
+.title-block { padding:44px 0 28px; }
+.cols { display:grid; grid-template-columns:minmax(0,1fr) 300px 200px; gap:28px 32px; padding:32px 0 64px; align-items:start; }
+#tableView { grid-column:1; grid-row:2; }
+.side { grid-column:2; grid-row:2; }
+.side.side-ov { grid-column:3; }
+.side-filter { grid-column:1 / -1; grid-row:1; }
 
-/* While the data loads: one loader icon in the center; the list stays hidden */
+/* While the data loads: one loader icon in the center; list, profile and overview stay hidden */
 .page-loader { display:none; grid-column:1 / -1; min-height:45vh; align-items:center; justify-content:center; }
 .page-loader svg { width:44px; height:44px; color:#000; animation:page-spin 1.6s linear infinite; }
 @keyframes page-spin { to { transform:rotate(360deg); } }
 .cols.is-loading .page-loader { display:flex; }
-.cols.is-loading #tableView { display:none; }
+.cols.is-loading #tableView, .cols.is-loading .side-stack { display:none; }
 
-/* ===== Resident list: one row per person, header and rows share the same columns ===== */
-#hhTable { width:100% !important; border:0 !important;
-    --row:64px minmax(150px,1.5fr) minmax(110px,1fr) minmax(110px,1fr) 100px 48px 112px 96px 48px; }
-#hhTable.no-recv { --row:64px minmax(150px,1.5fr) minmax(110px,1fr) minmax(110px,1fr) 100px 48px 112px 48px; }
+/* ===== Resident grid (image + name cards) ===== */
+#hhTable { width:100% !important; border:0 !important; --col-age:72px; --col-recv:120px; }
 
-/* Header row */
+/* Header row: AGE / RECEIVED ASSISTANCE labels above their columns */
 #hhTable > thead, #hhTable > thead > tr, #hhTable > thead > tr > th { display:block; padding:0 !important; border:0 !important; background:transparent !important; box-shadow:none !important; }
-.list-head { display:grid; grid-template-columns:var(--row); align-items:end; padding:0 1px 6px; }
-.list-head span { text-align:center; font-size:.7rem; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; line-height:1.25; padding:0 6px; }
-.list-head .l { text-align:left; padding-left:12px; }
+.list-head { display:flex; justify-content:flex-end; align-items:flex-end; padding:0 1px 6px 0; }
+.list-head span { flex:none; text-align:center; font-size:.72rem; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; line-height:1.25; padding:0 6px; }
+.list-head .lh-age  { width:var(--col-age); }
+.list-head .lh-recv { width:var(--col-recv); }
 
+/* tbody becomes the grid; each <tr> is one card */
 #hhTable > tbody { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
 #hhTable > tbody > tr { display:block; }
+#hhTable > tbody > tr:has(td.dt-empty) { grid-column:1 / -1; }
+
 #hhTable > tbody > tr > td { display:block; padding:0 !important; border:0 !important; box-shadow:none !important; background:transparent !important; text-align:left !important; font-size:.92rem !important; font-weight:normal !important; }
 #hhTable > tbody > tr > td.dt-empty { padding:32px 0 !important; text-align:center !important; color:var(--muted); }
 
-.res-item { display:grid; grid-template-columns:var(--row); min-height:64px; background:#fff; border:1px solid var(--line); transition:border-color .15s, background .15s; }
-.res-item:hover, .res-item.menu-open { border-color:var(--blue); }
-.res-item.menu-open { background:#f6f7ff; }
+.res-item { display:flex; align-items:center; gap:0; height:64px; padding:0; margin:0; background:#fff; border:1px solid var(--line); cursor:pointer; overflow:hidden; transition:border-color .15s, background .15s; }
+.res-item:hover { border-color:var(--blue); }
+.res-item:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+.res-item.selected { border-color:var(--blue); background:#f6f7ff; }
 
-.photo-box { width:64px; height:100%; min-height:62px; border-right:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:flex; align-items:center; justify-content:center; background:#fff; position:relative; }
-.photo-box img { width:100%; height:100%; max-height:80px; object-fit:cover; object-position:center top; display:block; }
+.photo-box { width:64px; height:64px; min-width:64px; flex:none; margin-right:12px; border:0; border-right:1px solid #ccc; box-sizing:border-box; overflow:hidden; display:flex; align-items:center; justify-content:center; background:#fff; }
+.photo-box img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
-.res-name { min-width:0; padding:6px 12px; font-size:.82rem; font-weight:600; line-height:1.35; display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.res-name { flex:1 1 auto; min-width:0; align-self:center; padding:4px 12px 4px 0; max-height:100%; overflow:hidden; font-size:.82rem; font-weight:600; line-height:1.35; display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
 .res-name .name-text { overflow-wrap:anywhere; min-width:0; }
 .res-name i { font-size:.95rem; }
 
-/* Detail cells (after the name) */
-.res-cell { min-width:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:6px; border-left:1px solid var(--line); font-size:.8rem; line-height:1.35; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
-.res-cell.l { justify-content:flex-start; text-align:left; padding-left:12px; }
-.res-age, .res-recv { font-size:.85rem; font-weight:600; }
-.res-vote { white-space:nowrap; font-weight:600; }
+/* Age / Received assistance cells (after the name) */
+.res-cell { flex:none; align-self:stretch; display:flex; align-items:center; justify-content:center; border-left:1px solid var(--line); font-size:.85rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.res-age  { width:var(--col-age); }
+.res-recv { width:var(--col-recv); }
 .res-cell.zero { color:var(--muted); font-weight:500; }
-.res-remarks { display:none; }            /* wide screens show remarks as the icon beside the name */
-.res-menu { border-left:1px solid var(--line); display:flex; align-items:center; justify-content:center; }
 
 .remarks-tooltip .tooltip-inner { background-color:#ea0000; color:#fff; font-size:.8rem; font-weight:500; padding:8px 12px; border-radius:2px; max-width:260px; text-align:left; }
 .remarks-tooltip .tooltip-arrow::before { border-top-color:#ea0000 !important; }
 .remarks-icon:hover { color:#0071ea79 !important; }
 
-/* ===== Filters ===== */
-.side-filter h3 { font-size:1.15rem; font-weight:600; margin:0 0 4px; line-height:1.3; }
-.side-filter p { font-size:.85rem; margin-bottom:14px; }
+/* Wide screens: wrapper is ignored, so both asides remain separate grid columns */
+.side-stack { display:contents; }
+
+/* ===== Side columns (selected info + overview + filters) ===== */
+.side { position:sticky; top:16px; }
+.side, .side-filter {
+    align-self:start; text-align:left;
+    max-height:calc(100vh - 32px);
+    overflow-y:auto;
+    scrollbar-width:none;          /* hide the scrollbar (Firefox) */
+}
+.side::-webkit-scrollbar, .side-filter::-webkit-scrollbar { display:none; }  /* hide it (Chrome/Edge/Safari) */
+.side h3, .side-filter h3 { font-size:1.15rem; font-weight:600; margin:0 0 12px; line-height:1.3; overflow-wrap:anywhere; }
+.side .box, .side-filter .box { margin-bottom:0; }
+.side-filter { position:static; max-height:none; overflow:visible; }
+.side-filter h3 { margin-bottom:4px; }
+.side-filter p { margin-bottom:14px; }
 .filter-row { display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:14px; align-items:end; }
 .filter-row .f-g { margin-bottom:0; }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
+.side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
+
+/* Selected resident: no border; the background follows the voting status */
+#infoBox { --pad:20px; background:#fff; border:0; border-radius:2px; padding:var(--pad); margin-bottom:0; }
+/* Row lines reach both edges of the panel; the text keeps its side space */
+#infoBox .meta { width:calc(100% + 2 * var(--pad)); margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
+#infoBox .meta td:first-child { padding-left:var(--pad); }
+#infoBox .meta td:last-child { padding-right:var(--pad); }
+#infoBox .meta td { border-bottom-color:var(--line); }
+#infoBox .meta tr:last-child td { border-bottom:0; }
+/* Each row sizes itself: the value gets all the space its own label leaves,
+   so it stays on one line and wraps only when it really doesn't fit */
+#infoBox .meta, #infoBox .meta tbody { display:block; }
+#infoBox .meta tr { display:flex; }
+#infoBox .meta td:first-child { flex:none; width:auto; padding-right:12px; }
+#infoBox .meta td:last-child { flex:1 1 0; min-width:0; }
+
+/* Whole panel is a dark-to-light gradient of the voting status color, with white text:
+   SPG = green, MFA = red, Undecided = amber, no status = gray */
+#infoBox { transition:background .15s; }
+#infoBox.vs-spg { background:linear-gradient(135deg, #0a3622, #0f5132, #146c43, #198754); }
+#infoBox.vs-mfa { background:linear-gradient(135deg, #58151c, #842029, #b02a37, #dc3545); }
+#infoBox.vs-und { background:linear-gradient(135deg, #4a2303, #7a3a05, #9a4a06, #b45309); }
+#infoBox.vs-none { background:linear-gradient(135deg, #212529, #343a40, #495057, #6c757d); }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.55); border-radius:10px; color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots:hover:not(:disabled),
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { background:rgba(255,255,255,.2); }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -132,21 +180,37 @@ a { color:var(--blue); }
 .s-btn:disabled { opacity:.35; cursor:default; }
 .s-btn.full { width:100%; }
 
-/* Three-dot button on each row */
-.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:0; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
-.act-dots:hover, .act-dots:focus-visible, .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); outline:none; }
+/* Info tables (same table style as landing .meta) */
+.meta { width:100%; border-collapse:collapse; font-size:.82rem; margin-bottom:14px; }
+.meta td { padding:9px 0; border-bottom:1px solid var(--line); vertical-align:top; text-align:left; }
+.meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
+.meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-/* Three-dot menu: ONE menu for the whole list, placed beside the clicked button */
-.act-list { position:fixed; z-index:1040; min-width:170px; background:#fff; border:1px solid var(--line); border-radius:0; box-shadow:0 8px 24px rgba(30,30,30,.15); }
+/* Photo above the name in the info panel */
+.info-photo { width:96px; height:96px; margin-bottom:14px; border:0; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+.info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
+
+/* Photo on the left, three-dot menu in the right corner */
+.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.act-menu { position:relative; margin-left:auto; flex:none; }
+.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
+.act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
+.act-dots:disabled { opacity:.35; cursor:default; }
+/* Glass menu: the profile gradient shows through, blurred. The dark tint keeps the white text readable */
+.act-list { position:absolute; top:calc(100% + 6px); right:0; z-index:20; min-width:180px; overflow:hidden;
+    background:linear-gradient(135deg, rgba(255,255,255,.16), rgba(255,255,255,.04)), rgba(0,0,0,.3);
+    -webkit-backdrop-filter:blur(16px) saturate(170%) brightness(.55); backdrop-filter:blur(16px) saturate(170%) brightness(.55);
+    border:1px solid rgba(255,255,255,.35); border-radius:12px;
+    box-shadow:0 12px 32px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3); }
 .act-list[hidden] { display:none; }
-.act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); border-radius:0; background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
+.act-item { display:flex; align-items:center; gap:12px; width:100%; padding:11px 16px; border:0; border-bottom:1px solid rgba(255,255,255,.16); background:transparent; color:#fff; font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
 .act-item:last-child { border-bottom:0; }
-.act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
+.act-item:hover, .act-item:focus-visible { background:rgba(255,255,255,.16); outline:none; }
 .act-item i { font-size:1.05rem; line-height:1; flex:none; }
-.act-item.viewBtn i      { color:var(--blue); }
-.act-item.editPhotoBtn i { color:#d39e00; }
-.act-item.receivedBtn i  { color:#198754; }
-.act-item.qrBtn i        { color:var(--navy); }
+/* Browsers without blur get a more solid menu */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    .act-list { background:rgba(20,20,20,.9); }
+}
 
 /* DataTables controls: flat */
 .dt-container .form-select, .dt-container .form-control { border-radius:0; }
@@ -243,22 +307,45 @@ a { color:var(--blue); }
 }
 
 /* ===== Responsive ===== */
-/* Tablet and phone: each person is a card with the label beside every detail */
+/* Narrower side columns (still sticky) */
+@media (max-width:1100px) {
+    .cols { grid-template-columns:minmax(0,1fr) 290px 180px; gap:28px 20px; }
+    #infoBox { --pad:16px; }
+}
+/* Tablet: list on the left, info + overview stacked and sticky on the right */
 @media (max-width:991px) {
+    .cols { grid-template-columns:minmax(0,1fr) 300px; gap:28px 20px; }
+    .side-filter { grid-column:1 / -1; grid-row:1; }
+    #tableView { grid-column:1; grid-row:2; }
+    .side-stack {
+        display:flex; flex-direction:column; gap:20px;
+        grid-column:2; grid-row:2; align-self:start;
+        position:sticky; top:16px;
+        max-height:calc(100vh - 32px); overflow-y:auto;
+        scrollbar-width:none;
+    }
+    .side-stack::-webkit-scrollbar { display:none; }
+    .side-stack > .side { position:static; flex:none; align-self:stretch; width:100%; max-height:none; overflow:visible; }   /* both panels use the full column width */
+
+    /* Slightly more compact so both fit on screen */
+    .side-stack #infoBox { --pad:16px; }
+    .side-stack .info-photo { width:72px; height:72px; margin-bottom:10px; }
+    .side-stack .meta td { padding:6px 0; }
+
     .filter-row { grid-template-columns:1fr 1fr; }
-    .list-head { display:none; }
-    .res-item { grid-template-columns:64px minmax(0,1fr) 48px; }
-    .photo-box { grid-column:1; grid-row:1; height:64px; border-bottom:1px solid var(--line); }
-    .res-name { grid-column:2; grid-row:1; border-bottom:1px solid var(--line); }
-    .res-menu { grid-column:3; grid-row:1; border-left:0; border-bottom:1px solid var(--line); }
-    .res-cell, .res-cell.l { grid-column:1 / -1; justify-content:space-between; gap:16px; text-align:right; padding:7px 12px; border-left:0; border-bottom:1px solid var(--line); font-size:.82rem; }
-    .res-cell:last-of-type { border-bottom:0; }
-    .res-cell::before { content:attr(data-label); flex:none; color:var(--muted); font-weight:400; }
-    .res-cell.none { display:none; }
-    .res-remarks:not(.none) { display:flex; }
-    .res-name .remarks-icon { display:none; }
+}
+/* Mobile: filter, info, overview, then the list (not sticky) */
+@media (max-width:767px) {
+    .cols { grid-template-columns:1fr; gap:28px; }
+    .side-stack { display:contents; }
+    #tableView, .side, .side.side-ov, .side-filter { grid-column:1; grid-row:auto; }
+    .side, .side-stack > .side { position:static; max-height:none; overflow:visible; }
+    .side-filter { order:-2; }
+    .side { order:-1; }
 }
 @media (max-width:575px) {
+    #hhTable { --col-age:48px; --col-recv:84px; }
+    .list-head span { font-size:.66rem; padding:0 4px; }
     .filter-row { grid-template-columns:1fr; }
     .filter-row .s-btn.full { width:100%; }
 }
@@ -278,25 +365,65 @@ a { color:var(--blue); }
         </svg>
     </div>
 
-    <!-- ===== LEFT: resident list ===== -->
+    <!-- ===== LEFT: resident grid (image + name) ===== -->
     <div id="tableView">
-        <table id="hhTable" class="table w-100<?= $canEdit ? '' : ' no-recv' ?>">
+        <table id="hhTable" class="table w-100">
             <thead><tr><th>
                 <div class="list-head">
-                    <span></span>
-                    <span class="l">Name</span>
-                    <span class="l">Family Head</span>
-                    <span class="l">Address</span>
-                    <span>Birthdate</span>
-                    <span>Age</span>
-                    <span>Voting Status</span>
-                    <?php if ($canEdit): ?><span>Received Assistance</span><?php endif; ?>
-                    <span></span>
+                    <span class="lh-age">Age</span>
+                    <?php if ($canEdit): ?><span class="lh-recv">Received Assistance</span><?php endif; ?>
                 </div>
             </th></tr></thead>
             <tbody></tbody>
         </table>
     </div>
+
+    <div class="side-stack">
+
+    <!-- ===== MIDDLE: selected resident ===== -->
+    <aside class="side">
+
+      <!-- Info for the selected row (defaults to the first row) -->
+      <div class="box" id="infoBox">
+        <div class="info-top">
+            <div class="info-photo" id="infoPhoto"></div>
+            <!-- Three-dot menu: the actions show only after it is clicked -->
+            <div class="act-menu" id="actRow">
+                <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
+                <div class="act-list" id="actList" hidden>
+                    <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
+                    <?php if ($canEdit): ?>
+                    <button type="button" class="act-btn act-item editPhotoBtn" disabled><i class="bi bi-pen"></i>Edit</button>
+                    <button type="button" class="act-btn act-item receivedBtn" disabled><i class="bi bi-box-seam"></i>Received</button>
+                    <?php endif; ?>
+                    <button type="button" class="act-btn act-item qrBtn" disabled><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
+                </div>
+            </div>
+        </div>
+        <h3 id="infoName"></h3>
+        <table class="meta"><tbody id="infoMeta"></tbody></table>
+      </div>
+
+    </aside>
+
+    <!-- ===== RIGHT: overview (follows the listed residents) ===== -->
+    <aside class="side side-ov">
+
+      <div class="box">
+        <h3>Overview</h3>
+        <table class="meta"><tbody>
+            <tr><td>Total Residents</td><td id="statResidents">…</td></tr>
+            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>SPG</td><td id="statSpg">…</td></tr>
+            <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
+            <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
+            <tr><td>Other</td><td id="statOther">…</td></tr>
+        </tbody></table>
+        <p id="statNote" class="small text-muted mb-0"></p>
+      </div>
+
+    </aside>
+
+    </div><!-- /.side-stack -->
 
     <!-- ===== TOP: filters ===== -->
     <aside class="side-filter">
@@ -332,16 +459,6 @@ a { color:var(--blue); }
 
   </div>
 </main>
-
-<!-- Three-dot menu: one for the whole list, it acts on the row whose button was clicked -->
-<div class="act-list" id="actList" hidden>
-    <button type="button" class="act-item viewBtn"><i class="bi bi-eye"></i>View</button>
-    <?php if ($canEdit): ?>
-    <button type="button" class="act-item editPhotoBtn"><i class="bi bi-pen"></i>Edit</button>
-    <button type="button" class="act-item receivedBtn"><i class="bi bi-box-seam"></i>Received</button>
-    <?php endif; ?>
-    <button type="button" class="act-item qrBtn"><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
-</div>
 
 <!-- VIEW MODAL -->
 <div class="modal fade" id="viewModal" tabindex="-1">
@@ -656,8 +773,11 @@ $(document).ready(function () {
         return `<div class="photo-box">${buildPhotoImg(p, ini, 36)}</div>`;
     }
 
-    /* ── Listed residents ── */
+    /* ── Selection: info panel shows the first row, else the selected one ── */
     let currentData = [];
+    let selectedId  = null;
+    let isLoading   = true;   // true while waiting for the server with nothing to show yet
+    let serverTotal = 0;   // total matches on the server when the list is capped (0 = not capped)
 
     /* Received-assistance count per person (id → count), loaded from ?counts=1 */
     let benefitCounts = {};
@@ -668,6 +788,7 @@ $(document).ready(function () {
             .done(function (c) {
                 benefitCounts = c || {};
                 paintCounts();
+                refreshInfo();
             });
     }
 
@@ -675,17 +796,113 @@ $(document).ready(function () {
     function paintCounts() {
         if (!canEdit) return;
         $('#hhTable .res-recv').each(function () {
-            const n = parseInt(benefitCounts[$(this).closest('.res-item').data('id')] || 0, 10);
+            const n = parseInt(benefitCounts[$(this).data('id')] || 0, 10);
             $(this).text(n).toggleClass('zero', n === 0);
         });
     }
 
+    function refreshInfo() {
+        renderInfo(currentData.find(x => String(x.id) === String(selectedId)) || null);
+    }
+
+    function highlightSelected() {
+        $('#hhTable .res-item').each(function () {
+            $(this).toggleClass('selected', selectedId !== null && String($(this).data('id')) === String(selectedId));
+        });
+    }
+
     function voterHtml(p) {
-        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill text-success me-1"></i>SPG';
-        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i>MFA';
-        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided';
+        if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill me-1"></i>SPG';
+        if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill me-1"></i>MFA';
+        if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill me-1"></i>Undecided';
         return '—';
     }
+
+    /* ── Overview: total residents + voting status of the listed residents ── */
+    function updateOverview(rows) {
+        let y = 0, n = 0, u = 0, o = 0;
+        (rows || []).forEach(function (p) {
+            if (p.voter_status === 'Y') y++;
+            else if (p.voter_status === 'N') n++;
+            else if (p.voter_status === 'U') u++;
+            else o++;
+        });
+        const fmt = v => v.toLocaleString('en-US');
+        $('#statResidents').text(fmt((rows || []).length));
+        $('#statSpg').text(fmt(y));
+        $('#statMfa').text(fmt(n));
+        $('#statUndecided').text(fmt(u));
+        $('#statOther').text(fmt(o));
+        $('#statNote').text(serverTotal > 0
+            ? 'Showing the first 200 of ' + fmt(serverTotal) + ' matches. Choose a barangay or search to narrow it.'
+            : '');
+    }
+
+    function renderInfo(p) {
+        const $acts = $('#actRow .act-btn');
+
+        // Panel background by voting status (no status = gray, no resident = white)
+        $('#infoBox')
+            .toggleClass('vs-spg', !!p && p.voter_status === 'Y')
+            .toggleClass('vs-mfa', !!p && p.voter_status === 'N')
+            .toggleClass('vs-und', !!p && p.voter_status === 'U')
+            .toggleClass('vs-none', !!p && !['Y', 'N', 'U'].includes(p.voter_status));
+
+        if (!p) {
+            toggleActions(false);
+            $('#infoPhoto').empty().css('display', 'none');
+            $('#infoName').text(isLoading ? '' : 'No resident selected');
+            $('#infoMeta').empty();
+            $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
+            return;
+        }
+        $acts.prop('disabled', false).data('id', p.id).attr('data-id', p.id);
+
+        const isHead  = (p.relationship ?? '').toUpperCase() === 'HOUSEHOLD HEAD';
+        const age     = (p.age > 0) ? p.age : (calculateAge(p.birthday) ?? '');
+        const bdayTxt = formatBirthdate(p.birthday);
+        const remarks = (p.remarks ?? '').trim();
+
+        // Birthdate, then a comma and the age (e.g. "Jan 5, 1990, 34")
+        const bdayHtml = [bdayTxt, age !== '' ? String(age) : '']
+            .filter(Boolean).map(esc).join(' : ') || '—';
+
+        const rows = [
+            ['Address',   esc(formatAddress(p))],
+            ['Birthdate', bdayHtml],
+            ['Voting Status', voterHtml(p)]
+        ];
+        if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
+        if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
+        if (remarks) rows.push(['Remarks', esc(remarks)]);
+
+        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
+        $('#infoName').text(buildName(p));
+        $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
+    }
+
+    function selectResident(id, fromUser) {
+        selectedId = id;
+        highlightSelected();
+        refreshInfo();
+        // Only mobile needs to scroll up: on wider screens the panel is sticky
+        if (fromUser && window.matchMedia('(max-width: 767px)').matches) {
+            document.getElementById('infoBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    $(document).on('click', '#hhTable tbody tr', function () {
+        const id = $(this).find('.res-item').data('id');
+        if (id === undefined) return;
+        selectResident(id, true);
+    });
+
+    $(document).on('keydown', '.res-item', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectResident($(this).data('id'), true);
+        }
+    });
 
     /* ── Remarks tooltips: ONE delegated tooltip for the whole table ── */
     new bootstrap.Tooltip(document.body, { selector: '#hhTable [data-bs-toggle="tooltip"]' });
@@ -702,6 +919,7 @@ $(document).ready(function () {
         deferRender: true,
         language: { emptyTable: '' /* becomes 'No residents found.' when the data has arrived */ },
         drawCallback: function (settings) {
+            highlightSelected();
             paintCounts();   // rows render lazily (deferRender), so fill counts on every draw
 
             // No results: hide "entries per page", "Showing 0 to 0..." and pagination.
@@ -762,35 +980,36 @@ $(document).ready(function () {
 
     /* ── Build list rows (all rows added in ONE batch) ── */
     function rebuildTable(data, keepPage) {
-        toggleActions(false);   // the row it belongs to is about to be redrawn
-        const oldPage = table.page();
+        const wasVisible = $('#hhTable .res-item.selected').length > 0;
+        const oldPage    = table.page();
         table.clear();
+
+        // Keep the current selection if it is still listed, otherwise fall back to the first row
+        if (!data || !data.some(p => String(p.id) === String(selectedId))) {
+            selectedId = (data && data.length) ? data[0].id : null;
+        }
+
+        const badges = {
+            Y: '<i class="bi bi-check-circle-fill text-success ms-1" title="SPG"></i>',
+            N: '<i class="bi bi-x-circle-fill text-danger ms-1" title="MFA"></i>',
+            U: '<i class="bi bi-question-circle-fill text-warning ms-1" title="UNDECIDED"></i>'
+        };
 
         // Photo priority: uploaded profile_image (res-img) → voter DB picture →
         // gender placeholder icon → initials as final fallback.
         const rows = (data || []).map(function (p) {
-            const age     = (p.age > 0) ? p.age : (calculateAge(p.birthday) ?? '');
-            const isHead  = (p.relationship ?? '').trim().toUpperCase() === 'HOUSEHOLD HEAD';
-            const remarks = (p.remarks ?? '').trim();
-            const cell    = (cls, label, html, zero) =>
-                `<div class="res-cell ${cls}${zero ? ' zero' : ''}" data-label="${label}">${html}</div>`;
-
-            // The head's own row says so instead of repeating the name
-            const head = isHead ? 'Household Head' : (p.family_head ?? '').toString().trim();
-            const bday = formatBirthdate(p.birthday);
-
+            const age = (p.age > 0) ? p.age : calculateAge(p.birthday);
+            const ageCell  = `<div class="res-cell res-age${age === null || age === '' ? ' zero' : ''}">${age === null || age === '' ? '—' : esc(age)}</div>`;
+            const recvCell = canEdit
+                ? `<div class="res-cell res-recv" data-id="${esc(p.id)}">${esc(benefitCounts[p.id] || 0)}</div>`
+                : '';
             return [
-                `<div class="res-item" data-id="${esc(p.id)}">
+                `<div class="res-item" data-id="${p.id}" tabindex="0" role="button">
                     ${buildTablePhotoCell(p, getInitials(p))}
-                    <div class="res-name"><span class="name-text">${esc(buildName(p))}</span>${buildRemarksBadge(p)}</div>
-                    ${cell('l' + (isHead ? ' zero' : ''), 'Family head', esc(head || '—'), !head)}
-                    ${cell('l', 'Address', esc(formatAddress(p)))}
-                    ${cell('', 'Birthdate', esc(bday || '—'), !bday)}
-                    ${cell('res-age', 'Age', esc(age === '' ? '—' : age), age === '')}
-                    ${cell('res-vote', 'Voting status', '<span>' + voterHtml(p) + '</span>')}
-                    ${canEdit ? cell('res-recv', 'Received assistance', esc(benefitCounts[p.id] || 0)) : ''}
-                    ${cell('res-remarks' + (remarks ? '' : ' none'), 'Remarks', esc(remarks))}
-                    <div class="res-menu"><button type="button" class="act-dots" aria-label="Actions for ${esc(buildName(p))}" aria-expanded="false" aria-controls="actList"><i class="bi bi-three-dots-vertical"></i></button></div>
+                    <div class="res-name">
+                        <span class="name-text">${esc(buildName(p))}</span>${badges[p.voter_status] || ''}${buildRemarksBadge(p)}
+                    </div>
+                    ${ageCell}${recvCell}
                 </div>`
             ];
         });
@@ -798,12 +1017,17 @@ $(document).ready(function () {
         table.rows.add(rows);
         table.draw();
 
-        // After an edit, stay on the page you are on
+        // Keep the page you are on. If the selected row was visible, follow it
+        // (an edited name can move it to another page).
         if (keepPage) {
-            const page = Math.min(oldPage, table.page.info().pages - 1);
+            const at   = wasVisible ? data.findIndex(p => String(p.id) === String(selectedId)) : -1;
+            const want = at >= 0 ? Math.floor(at / table.page.len()) : oldPage;
+            const page = Math.min(want, table.page.info().pages - 1);
             if (page > 0) table.page(page).draw('page');
         }
 
+        updateOverview(data);
+        refreshInfo();
     }
 
     /* ── Search / fetch ──────────────────────────────────
@@ -837,37 +1061,44 @@ $(document).ready(function () {
 
     function setEmptyText(text) { table.settings()[0].oLanguage.sEmptyTable = text; }
 
-    // Clear the list and show one message
-    function showMessage(text) {
+    // Clear the page and show one message in the list (stat = text for the Overview numbers)
+    function showMessage(text, stat) {
         setEmptyText(text);
         currentData = [];
-        toggleActions(false);
+        selectedId  = null;
         table.clear().draw();
+        renderInfo(null);
+        $('#statResidents, #statSpg, #statMfa, #statUndecided, #statOther').text(stat);
+        $('#statNote').text('');
     }
 
     // Later searches wait a moment first, so quick answers don't flash the loading icon
     function startLoading() {
         clearTimeout(_loadingTimer);
         _loadingTimer = setTimeout(function () {
+            isLoading = true;
             $('#pageCols').addClass('is-loading');
-            showMessage('');
+            showMessage('', '…');
         }, 200);
     }
 
     function stopLoading() {
         clearTimeout(_loadingTimer);
+        isLoading = false;
         $('#pageCols').removeClass('is-loading');
         setEmptyText('No residents found.');
     }
 
-    /* Show rows; isNew = new search (back to page 1).
+    /* Show rows; resetSel = new search (panel jumps to the first row).
        A background confirmation that changes nothing doesn't redraw. */
-    function applyResult(raw, total, parsed, isNew) {
+    function applyResult(raw, total, parsed, resetSel) {
         stopLoading();
+        serverTotal = total;
         const rows = applySearchFilter(raw, parsed);
-        if (!isNew && sameRows(rows, currentData)) return;
+        if (!resetSel && sameRows(rows, currentData)) { updateOverview(currentData); return; }
         currentData = rows;
-        rebuildTable(currentData, !isNew);
+        if (resetSel) selectedId = null;
+        rebuildTable(currentData, !resetSel);
     }
 
     /* Same name rule as search_api.php, so the instant list equals the server's:
@@ -928,7 +1159,7 @@ $(document).ready(function () {
                 stopLoading();
                 showMessage(xhr.status === 401
                     ? 'Your session has ended. Please log in again.'
-                    : 'Could not load the residents. Please refresh the page.');
+                    : 'Could not load the residents. Please refresh the page.', '—');
             }
         });
     }
@@ -955,7 +1186,7 @@ $(document).ready(function () {
 
     /* Show edits without refreshing the page: forget the saved replies (they hold
        the old details) and fetch the current list again in the background.
-       Page, search and filters are kept. */
+       Page, search, filters and selection are kept. */
     function refreshAfterEdit() {
         clearTimeout(_searchDebounce);
         clearSearchCache();
@@ -1013,62 +1244,21 @@ $(document).ready(function () {
         window.openInModal(url, modalId, contentId);
     }
 
-    /* ── Three-dot menu ──────────────────────────────────
-       One menu for the whole list: it opens beside the clicked button and
-       its items act on that row's resident. */
-    let $dots = null;   // button whose menu is open
-
+    /* ── Three-dot menu ──────────────────────────────── */
     function toggleActions(open) {
         $('#actList').prop('hidden', !open);
-        if (!open && $dots) {
-            $dots.attr('aria-expanded', 'false').closest('.res-item').removeClass('menu-open');
-            $dots = null;
-        }
+        $('#actDots').attr('aria-expanded', open ? 'true' : 'false');
     }
-
-    $(document).on('click', '.act-dots', function () {
-        const again = $dots && $dots[0] === this;
-        toggleActions(false);
-        if (again) return;   // second click on the same button closes it
-
-        $dots = $(this).attr('aria-expanded', 'true');
-        const id = $dots.closest('.res-item').addClass('menu-open').data('id');
-        $('#actList .act-item').data('id', id);
-        toggleActions(true);
-        placeMenu();
-    });
-
-    // Below the button; above it when there is no room
-    function placeMenu() {
-        const menu = document.getElementById('actList');
-        const r    = $dots[0].getBoundingClientRect();
-        const down = r.bottom + 6 + menu.offsetHeight <= window.innerHeight - 8;
-        menu.style.left = Math.max(8, r.right - menu.offsetWidth) + 'px';
-        menu.style.top  = Math.max(8, down ? r.bottom + 6 : r.top - 6 - menu.offsetHeight) + 'px';
-    }
-
+    $('#actDots').on('click', function () { toggleActions($('#actList').prop('hidden')); });
     // Close after picking an action, clicking elsewhere, or pressing Esc
     $(document).on('click', function (e) {
-        if (!$(e.target).closest('.act-dots').length) toggleActions(false);
-    });
-    // Follow the button while scrolling; close once it is off the screen
-    $(window).on('scroll resize', function () {
-        if (!$dots) return;
-        const r = $dots[0].getBoundingClientRect();
-        if (r.bottom < 0 || r.top > window.innerHeight) toggleActions(false);
-        else placeMenu();
+        if (!$(e.target).closest('#actDots').length) toggleActions(false);
     });
     $(document).on('keydown', function (e) {
-        if (!$dots) return;
-        if (e.key === 'Escape') { const b = $dots; toggleActions(false); b.trigger('focus'); }
-        // The menu sits at the end of the page, so the first Tab / Down key goes into it
-        else if ((e.key === 'Tab' && !e.shiftKey || e.key === 'ArrowDown') && document.activeElement === $dots[0]) {
-            e.preventDefault();
-            $('#actList .act-item').first().trigger('focus');
-        }
+        if (e.key === 'Escape' && !$('#actList').prop('hidden')) { toggleActions(false); $('#actDots').trigger('focus'); }
     });
 
-    /* ── Menu actions ────────────────────────────────── */
+    /* ── Button handlers (panel buttons act on the selected resident) ── */
     $(document).on('click', '.viewBtn', function () {
         openModal('viewModal', '#viewContent', '../residents/view_res.php?id=' + $(this).data('id'));
     });
@@ -1243,7 +1433,7 @@ $(document).ready(function () {
                 return;
             }
 
-            // Update cached row data + re-render
+            // Update cached row data + re-render (selection is kept)
             const idx = currentData.findIndex(x => x.id == res.data.id);
             if (idx !== -1) {
                 currentData[idx].birthday      = res.data.birthday;
@@ -1468,7 +1658,7 @@ $(document).ready(function () {
                             Swal.showValidationMessage((res && res.message) || 'Failed to save the ID.');
                             return;
                         }
-                        // Update the row's data, then re-render
+                        // Update the row's data, then re-render (selection is kept)
                         p.id_type = idType;
                         p.res_id  = idValue;
                         if ('id_number' in p) p.id_number = idValue;
