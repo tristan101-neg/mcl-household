@@ -254,24 +254,37 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 <link rel="icon" type="image/png" href="/assets/logo/mcl-cares-lg.png">
 
 <style>
-.rp-wrap { max-width: 1180px; margin: 0 auto; padding: 24px 24px 48px; }
+.rp-wrap { max-width:1180px; margin: 0 auto; padding: 24px 24px 48px; }
 .rp-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
 .rp-head h2 { font-family:var(--display); font-size:1.25rem; font-weight:700; text-transform:uppercase; letter-spacing:.02em; margin:0; }
 
-/* 2 columns: Settings | Filters (both use the same label / field rows) */
-.rp-grid { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:16px; align-items:start; }
+/* ===== Filter bar on top: same look as the Household page ===== */
+.rp-filters { margin:20px 0 28px; }
+.rp-filters h3 { font-size:1.15rem; font-weight:600; line-height:1.3; margin:0 0 4px; }
+.rp-filters p { font-size:.85rem; margin:0 0 14px; }
+.filter-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto; gap:14px 20px; align-items:end; }
+.f-g label, .f-g .f-lbl { display:block; font-size:.82rem; color:var(--muted); margin-bottom:4px; }
+.f-g select { width:100%; height:42px; padding:8px 36px 8px 12px; border:1px solid var(--line); border-radius:2px; font:.85rem var(--font); color:var(--ink); outline:none; cursor:pointer; text-overflow:ellipsis; transition:border-color .15s;
+    appearance:none; -webkit-appearance:none;
+    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231e1e1e' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.f-g select:hover:not(:disabled), .f-g select:focus { border-color:var(--blue); }
+.f-g select:disabled { background-color:var(--panel); cursor:not-allowed; color:var(--muted); }
+.s-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:42px; padding:0 22px; font:600 .85rem var(--font); border:1px solid var(--blue); border-radius:2px; background:#fff; color:var(--blue); cursor:pointer; transition:background .15s, color .15s; }
+.s-btn:hover { background:var(--blue); color:#fff; }
+
+/* Options: same look as Landscape / Portrait (round, plain text), but more than one can be ticked */
+.f-checks { display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; min-height:42px; }
+.f-checks .form-check { margin:0; }
+.f-checks .form-check-label { margin:0; font-size:.85rem; color:var(--ink); cursor:pointer; }
+.f-checks .form-check-input { border-radius:50%; cursor:pointer; }
+.f-checks .form-check-input:checked { background-image:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e"); }
+
+/* ===== Settings card ===== */
 .rp-card { background:#fff; border:1px solid var(--line); border-radius:2px; }
-.rp-card-h { padding:10px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
 .rp-card-b { padding:16px; }
 .panel-section-title { font-size:.82rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-bottom:8px; display:flex; align-items:center; gap:5px; }
 
 .rp-meters { display:grid; grid-template-columns:140px 1fr; gap:10px 10px; align-items:center; font-size:.9rem; color:var(--muted); }
-.rp-filters .rp-meters { grid-template-columns:120px minmax(0,1fr); }
-.rp-filters .lbl-top { align-self:start; }
-/* Options: same look as Landscape / Portrait (round, plain text), but more than one can be ticked */
-.rp-filters .f-checks { display:flex; flex-wrap:wrap; gap:6px 0; }
-.rp-filters .f-checks .form-check-input { border-radius:50%; }
-.rp-filters .f-checks .form-check-input:checked { background-image:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e"); }
 
 .rp-card .form-control, .rp-card .form-select { border:1px solid var(--line); border-radius:2px; }
 .rp-card .form-control:hover, .rp-card .form-select:hover:not(:disabled),
@@ -290,16 +303,16 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .col-dd-list { display:grid; grid-template-columns:1fr 1fr; gap:4px 16px; padding:12px 14px; max-height:320px; overflow-y:auto; }
 
 @media (max-width: 1100px) {
-    .rp-grid { grid-template-columns:minmax(0,1fr) 350px; }
-}
-@media (max-width: 900px) {
-    .rp-grid { grid-template-columns:1fr; }
-    .rp-filters .rp-meters { grid-template-columns:140px minmax(0,1fr); }   /* lines up with the card above */
-    .rp-wrap { padding:16px 12px 24px; }
-    .col-dd-list { grid-template-columns:1fr; }
+    .filter-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:14px; }
+    .f-opts { grid-column:1 / -1; order:1; }
 }
 @media (max-width: 575px) {
-    .rp-meters, .rp-filters .rp-meters { grid-template-columns:1fr; }
+    .rp-wrap { padding:16px 12px 24px; }
+    .filter-row { grid-template-columns:1fr; }
+    .f-opts { order:0; }
+    .filter-row .s-btn { width:100%; }
+    .rp-meters { grid-template-columns:1fr; }
+    .col-dd-list { grid-template-columns:1fr; }
 }
 </style>
 
@@ -312,7 +325,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
             <span class="badge bg-primary ms-1" style="font-size:.75rem;border-radius:2px;"><span id="rp_reportVisibleCount">0</span> shown</span>
         </h2>
         <div class="rp-actions">
-            <button type="button" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1" id="rp_reportResetBtn"><i class="bi bi-arrow-counterclockwise"></i> Reset Filters</button>
             <button type="button" id="rp_reportPrintBtn" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"><i class="bi bi-printer-fill"></i> Print PDF</button>
             <button type="button" id="rp_reportExcelBtn" class="btn btn-sm btn-outline-success d-flex align-items-center gap-1"><i class="bi bi-file-earmark-excel"></i> Export CSV</button>
         </div>
@@ -337,9 +349,53 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
         </div>
     <?php endif; ?>
 
-    <div class="rp-grid">
+    <!-- ===== TOP: filters (same look as the Household page) ===== -->
+    <section class="rp-filters">
+        <h3>Find Residents</h3>
+        <p>Choose a municipality and barangay to print or export.</p>
 
-        <!-- CARD 1: Settings (with Columns dropdown) -->
+        <div class="filter-row">
+            <div class="f-g">
+                <label for="rp_reportMuniFilter">Municipality</label>
+                <select id="rp_reportMuniFilter">
+                    <option value="">All Municipalities</option>
+                    <?php foreach ($municipalities as $m): ?>
+                        <option value="<?= htmlspecialchars($m) ?>"><?= htmlspecialchars($m) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="f-g">
+                <label for="rp_reportBrgyFilter">Barangay</label>
+                <select id="rp_reportBrgyFilter" disabled>
+                    <option value="">All Barangays</option>
+                </select>
+            </div>
+
+            <div class="f-g f-opts">
+                <span class="f-lbl">Options</span>
+                <div class="f-checks">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="rp_reportAssistOnlyFilter">
+                        <label class="form-check-label" for="rp_reportAssistOnlyFilter">With Assistance Only</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="rp_reportHouseholdFilter">
+                        <label class="form-check-label" for="rp_reportHouseholdFilter">Group by Household</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="rp_reportHighlightHeadFilter">
+                        <label class="form-check-label" for="rp_reportHighlightHeadFilter">Highlight Family Head</label>
+                    </div>
+                </div>
+            </div>
+
+            <button type="button" id="rp_reportResetBtn" class="s-btn"><i class="bi bi-arrow-counterclockwise"></i> Reset</button>
+        </div>
+    </section>
+
+    <!-- ===== Settings (with Columns dropdown) ===== -->
+    <div>
         <div class="rp-card">
             <div class="rp-card-b">
                 <div class="rp-meters">
@@ -400,44 +456,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
                     <span><i class="bi bi-card-heading me-1"></i>Report Title:</span>
                     <div>
                         <input type="text" id="rp_reportTitleInput" class="form-control form-control-sm" value="ALL RESIDENTS" placeholder="ALL RESIDENTS" style="max-width:280px;">
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- CARD 2: Filters + options -->
-        <div class="rp-card rp-filters">
-            <div class="rp-card-b">
-                <!-- Same layout as the settings card: label on the left, field on the right -->
-                <div class="rp-meters">
-
-                    <span><i class="bi bi-geo-alt me-1"></i>Municipality:</span>
-                    <select id="rp_reportMuniFilter" class="form-select form-select-sm">
-                        <option value="">All Municipalities</option>
-                        <?php foreach ($municipalities as $m): ?>
-                            <option value="<?= htmlspecialchars($m) ?>"><?= htmlspecialchars($m) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-
-                    <span><i class="bi bi-pin-map me-1"></i>Barangay:</span>
-                    <select id="rp_reportBrgyFilter" class="form-select form-select-sm" disabled>
-                        <option value="">All Barangays</option>
-                    </select>
-
-                    <span class="lbl-top"><i class="bi bi-ui-checks me-1"></i>Options:</span>
-                    <div class="f-checks">
-                        <div class="form-check form-check-inline mb-0">
-                            <input class="form-check-input" type="checkbox" id="rp_reportAssistOnlyFilter">
-                            <label class="form-check-label" for="rp_reportAssistOnlyFilter">With Assistance Only</label>
-                        </div>
-                        <div class="form-check form-check-inline mb-0">
-                            <input class="form-check-input" type="checkbox" id="rp_reportHouseholdFilter">
-                            <label class="form-check-label" for="rp_reportHouseholdFilter">Group by Household</label>
-                        </div>
-                        <div class="form-check form-check-inline mb-0">
-                            <input class="form-check-input" type="checkbox" id="rp_reportHighlightHeadFilter">
-                            <label class="form-check-label" for="rp_reportHighlightHeadFilter">Highlight Family Head</label>
-                        </div>
                     </div>
                 </div>
             </div>
