@@ -270,7 +270,10 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .rp-meters { display:grid; grid-template-columns:140px 1fr; gap:10px 10px; align-items:center; font-size:.9rem; color:var(--muted); }
 .rp-filters .rp-meters { grid-template-columns:120px minmax(0,1fr); }
 .rp-filters .lbl-top { align-self:start; }
-.rp-filters .f-checks { display:flex; flex-direction:column; gap:10px; color:var(--ink); }
+/* Options: same look as Landscape / Portrait (round, plain text), but more than one can be ticked */
+.rp-filters .f-checks { display:flex; flex-wrap:wrap; gap:6px 0; }
+.rp-filters .f-checks .form-check-input { border-radius:50%; }
+.rp-filters .f-checks .form-check-input:checked { background-image:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e"); }
 
 .rp-card .form-control, .rp-card .form-select { border:1px solid var(--line); border-radius:2px; }
 .rp-card .form-control:hover, .rp-card .form-select:hover:not(:disabled),
@@ -441,17 +444,17 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 
                     <span class="lbl-top"><i class="bi bi-ui-checks me-1"></i>Options:</span>
                     <div class="f-checks">
-                        <div class="form-check mb-0">
+                        <div class="form-check form-check-inline mb-0">
                             <input class="form-check-input" type="checkbox" id="rp_reportAssistOnlyFilter">
-                            <label class="form-check-label fw-semibold" for="rp_reportAssistOnlyFilter"><i class="bi bi-gift-fill text-warning me-1"></i> With Assistance Only</label>
+                            <label class="form-check-label" for="rp_reportAssistOnlyFilter">With Assistance Only</label>
                         </div>
-                        <div class="form-check mb-0">
+                        <div class="form-check form-check-inline mb-0">
                             <input class="form-check-input" type="checkbox" id="rp_reportHouseholdFilter">
-                            <label class="form-check-label fw-semibold" for="rp_reportHouseholdFilter"><i class="bi bi-house-fill text-primary me-1"></i> Group by Household</label>
+                            <label class="form-check-label" for="rp_reportHouseholdFilter">Group by Household</label>
                         </div>
-                        <div class="form-check mb-0">
+                        <div class="form-check form-check-inline mb-0">
                             <input class="form-check-input" type="checkbox" id="rp_reportHighlightHeadFilter">
-                            <label class="form-check-label fw-semibold" for="rp_reportHighlightHeadFilter"><i class="bi bi-highlighter text-warning me-1"></i> Highlight Family Head</label>
+                            <label class="form-check-label" for="rp_reportHighlightHeadFilter">Highlight Family Head</label>
                         </div>
                     </div>
                 </div>
