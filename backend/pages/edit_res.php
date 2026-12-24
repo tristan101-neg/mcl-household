@@ -46,10 +46,9 @@ a { color:var(--blue); }
 /* Wide screens: wrapper is ignored, so both asides remain separate grid columns */
 .side-stack { display:contents; }
 
-/* While the data loads: one loader icon in the center; list, profile and overview stay hidden */
+/* While the data loads: one icon in the center; list, profile and overview stay hidden */
 .page-loader { display:none; grid-column:1 / -1; min-height:45vh; align-items:center; justify-content:center; }
-.page-loader svg { width:44px; height:44px; color:#000; animation:page-spin 1.6s linear infinite; }
-@keyframes page-spin { to { transform:rotate(360deg); } }
+.page-loader .spinner-border { width:3rem; height:3rem; color:var(--blue); }
 .cols.is-loading .page-loader { display:flex; }
 .cols.is-loading #tableView, .cols.is-loading .side-stack { display:none; }
 
@@ -140,7 +139,7 @@ a { color:var(--blue); }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.55); border-radius:10px; color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { background:transparent; border-color:#fff; color:#fff; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots:hover:not(:disabled),
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { background:rgba(255,255,255,.2); }
 
@@ -176,22 +175,18 @@ a { color:var(--blue); }
 .act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
 .act-dots:disabled { opacity:.35; cursor:default; }
-/* Glass menu: the profile gradient shows through, blurred. The dark tint keeps the white text readable */
-.act-list { position:absolute; top:calc(100% + 6px); right:0; z-index:20; min-width:180px; overflow:hidden;
-    background:linear-gradient(135deg, rgba(255,255,255,.16), rgba(255,255,255,.04)), rgba(0,0,0,.3);
-    -webkit-backdrop-filter:blur(16px) saturate(170%) brightness(.55); backdrop-filter:blur(16px) saturate(170%) brightness(.55);
-    border:1px solid rgba(255,255,255,.35); border-radius:12px;
-    box-shadow:0 12px 32px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3); }
+.act-list { position:absolute; top:calc(100% + 4px); right:0; z-index:20; min-width:170px; background:#fff; border:1px solid var(--line); border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
-.act-item { display:flex; align-items:center; gap:12px; width:100%; padding:11px 16px; border:0; border-bottom:1px solid rgba(255,255,255,.16); background:transparent; color:#fff; font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
+.act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
 .act-item:last-child { border-bottom:0; }
-.act-item:hover, .act-item:focus-visible { background:rgba(255,255,255,.16); outline:none; }
+.act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
 .act-item i { font-size:1.05rem; line-height:1; flex:none; }
-.act-item.deleteBtn, .act-item.deleteHouseholdBtn { color:#ffd6d6; }
-/* Browsers without blur get a more solid menu */
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-    .act-list { background:rgba(20,20,20,.9); }
-}
+.act-item.viewBtn i            { color:var(--blue); }
+.act-item.editBtn i            { color:#d39e00; }
+.act-item.recordsBtn i         { color:#0aa2c0; }
+.act-item.membersBtn i         { color:var(--muted); }
+.act-item.deleteBtn,
+.act-item.deleteHouseholdBtn   { color:var(--red); }
 
 /* DataTables controls: flat */
 .dt-container .form-select, .dt-container .form-control { border-radius:0; }
@@ -274,12 +269,8 @@ a { color:var(--blue); }
 <main class="wrap">
   <div class="cols is-loading" id="pageCols">
 
-    <!-- ===== Loader icon (hidden once the data arrives) ===== -->
-    <div class="page-loader" role="status" aria-label="Loading">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 2v4M16.2 7.8l2.9-2.9M18 12h4M16.2 16.2l2.9 2.9M12 18v4M4.9 19.1l2.9-2.9M2 12h4M4.9 4.9l2.9 2.9"/>
-        </svg>
-    </div>
+    <!-- ===== Loading icon (hidden once the data arrives) ===== -->
+    <div class="page-loader" role="status" aria-label="Loading"><div class="spinner-border"></div></div>
 
     <!-- ===== LEFT: resident grid (image + name) ===== -->
     <div id="tableView">
