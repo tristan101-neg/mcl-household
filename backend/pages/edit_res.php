@@ -123,13 +123,13 @@ a { color:var(--blue); }
 #infoBox .meta td:last-child { flex:1 1 0; min-width:0; }
 
 
-/* Whole panel is filled by voting status, with white text:
+/* Whole panel is a dark-to-light gradient of the voting status color, with white text:
    SPG = green, MFA = red, Undecided = amber, no status = gray */
 #infoBox { transition:background .15s; }
-#infoBox.vs-spg { background:#146c43; }
-#infoBox.vs-mfa { background:#b02a37; }
-#infoBox.vs-und { background:#9a4a06; }
-#infoBox.vs-none { background:#495057; }
+#infoBox.vs-spg { background:linear-gradient(135deg, #0a3622, #0f5132, #146c43, #198754); }
+#infoBox.vs-mfa { background:linear-gradient(135deg, #58151c, #842029, #b02a37, #dc3545); }
+#infoBox.vs-und { background:linear-gradient(135deg, #4a2303, #7a3a05, #9a4a06, #b45309); }
+#infoBox.vs-none { background:linear-gradient(135deg, #212529, #343a40, #495057, #6c757d); }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
