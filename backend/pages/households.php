@@ -472,6 +472,19 @@ $(document).ready(function () {
         return age >= 0 ? age : null;
     }
 
+    /* Birthday as "Jan 5, 1990" ('' when missing or invalid). Reads YYYY-MM-DD and MM/DD/YYYY */
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+    function formatBirthday(dobStr) {
+        const date = String(dobStr ?? '').trim().split(/[ T]/)[0];
+        let m, y, mo, d;
+        if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(date)))        [, y, mo, d] = m;
+        else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date))) [, mo, d, y] = m;
+        else return '';
+        const name = MONTHS[Number(mo) - 1];
+        return name && Number(d) && Number(y) ? `${name} ${Number(d)}, ${y}` : '';
+    }
+
     function ageOf(p) {
         if (p.age > 0) return p.age;
         const a = calculateAge(p.birthday);
@@ -700,8 +713,9 @@ $(document).ready(function () {
         const rows = [
             ['Members',      esc(membersOf(p) ?? '—')],   // people in this household
             ['Address',      esc(formatAddress(p))],
+            ['Birthday',     esc(formatBirthday(p.birthday) || '—')],
             ['Occupation',   esc(occ || '—')],
-            ['Voting Status',        voterHtml(p)]
+            ['Voting Status', voterHtml(p)]
         ];
         if (!isHead && p.family_head) rows.splice(1, 0, ['Family head', esc(p.family_head)]);
         if (remarks) rows.push(['Remarks', esc(remarks)]);
