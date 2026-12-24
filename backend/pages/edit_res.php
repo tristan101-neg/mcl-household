@@ -140,9 +140,9 @@ a { color:var(--blue); }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { background:transparent; border-color:#fff; color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { color:#fff; }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots:hover:not(:disabled),
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { background:rgba(255,255,255,.2); }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { border-color:#fff; }
 
 /* Plain fields */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -173,8 +173,8 @@ a { color:var(--blue); }
 /* Photo on the left, three-dot menu in the right corner */
 .info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
 .act-menu { position:relative; margin-left:auto; flex:none; }
-.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
-.act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }
+.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:2px; background:transparent; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
+.act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }   /* border only on hover or while the menu is open */
 .act-dots:disabled { opacity:.35; cursor:default; }
 .act-list { position:absolute; top:calc(100% + 4px); right:0; z-index:20; min-width:170px; background:#fff; border:1px solid var(--line); border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
