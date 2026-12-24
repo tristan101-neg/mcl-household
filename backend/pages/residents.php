@@ -58,19 +58,17 @@ require_once __DIR__ . '/../../includes/header.php';
 body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--ink); -webkit-font-smoothing:antialiased; }
 a { color:var(--blue); }
 
-/* Filter bar on top, then 2 columns: list (all details as columns) | overview */
-.wrap { max-width:1360px; margin:0 auto; padding:0 24px; }
-.cols { display:grid; grid-template-columns:minmax(0,1fr) 190px; gap:28px 28px; padding:32px 0 64px; align-items:start; }
-#tableView { grid-column:1; grid-row:2; }
-.side { grid-column:2; grid-row:2; }
-.side-filter { grid-column:1 / -1; grid-row:1; }
+/* 1180px wrap: filter bar on top, then the list (all details as columns) */
+.wrap { max-width:1180px; margin:0 auto; padding:0 24px; }
+.cols { display:grid; grid-template-columns:minmax(0,1fr); gap:28px; padding:32px 0 64px; }
+.side-filter { order:-1; }
 
-/* While the data loads: one loader icon in the center; list and overview stay hidden */
+/* While the data loads: one loader icon in the center; the list stays hidden */
 .page-loader { display:none; grid-column:1 / -1; min-height:45vh; align-items:center; justify-content:center; }
 .page-loader svg { width:44px; height:44px; color:#000; animation:page-spin 1.6s linear infinite; }
 @keyframes page-spin { to { transform:rotate(360deg); } }
 .cols.is-loading .page-loader { display:flex; }
-.cols.is-loading #tableView, .cols.is-loading .side { display:none; }
+.cols.is-loading #tableView { display:none; }
 
 /* ===== Resident list: one row per person, header and rows share the same columns ===== */
 #hhTable { width:100% !important; border:0 !important;
@@ -112,24 +110,12 @@ a { color:var(--blue); }
 .remarks-tooltip .tooltip-arrow::before { border-top-color:#ea0000 !important; }
 .remarks-icon:hover { color:#0071ea79 !important; }
 
-/* ===== Overview + filters ===== */
-.side { position:sticky; top:16px; }
-.side, .side-filter {
-    align-self:start; text-align:left;
-    max-height:calc(100vh - 32px);
-    overflow-y:auto;
-    scrollbar-width:none;          /* hide the scrollbar (Firefox) */
-}
-.side::-webkit-scrollbar, .side-filter::-webkit-scrollbar { display:none; }  /* hide it (Chrome/Edge/Safari) */
-.side h3, .side-filter h3 { font-size:1.15rem; font-weight:600; margin:0 0 12px; line-height:1.3; overflow-wrap:anywhere; }
-.side .box, .side-filter .box { margin-bottom:0; }
-.side-filter { position:static; max-height:none; overflow:visible; }
-.side-filter h3 { margin-bottom:4px; }
-.side-filter p { margin-bottom:14px; }
+/* ===== Filters ===== */
+.side-filter h3 { font-size:1.15rem; font-weight:600; margin:0 0 4px; line-height:1.3; }
+.side-filter p { font-size:.85rem; margin-bottom:14px; }
 .filter-row { display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:14px; align-items:end; }
 .filter-row .f-g { margin-bottom:0; }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
-.side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -146,31 +132,21 @@ a { color:var(--blue); }
 .s-btn:disabled { opacity:.35; cursor:default; }
 .s-btn.full { width:100%; }
 
-/* Info tables (same table style as landing .meta) */
-.meta { width:100%; border-collapse:collapse; font-size:.82rem; margin-bottom:14px; }
-.meta td { padding:9px 0; border-bottom:1px solid var(--line); vertical-align:top; text-align:left; }
-.meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
-.meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
-
 /* Three-dot button on each row */
-.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s, background .15s; }
-.act-dots:hover, .act-dots:focus-visible, .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); background:#fff; outline:none; }
+.act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:0; background:#fff; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
+.act-dots:hover, .act-dots:focus-visible, .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); outline:none; }
 
-/* Glass menu: ONE menu for the whole list, placed beside the clicked button */
-.act-list { position:fixed; z-index:1040; min-width:180px; overflow:hidden;
-    background:linear-gradient(135deg, rgba(255,255,255,.82), rgba(255,255,255,.62));
-    -webkit-backdrop-filter:blur(16px) saturate(170%); backdrop-filter:blur(16px) saturate(170%);
-    border:1px solid rgba(120,125,160,.35); border-radius:12px;
-    box-shadow:0 12px 32px rgba(12,26,85,.22), inset 0 1px 0 rgba(255,255,255,.9); }
+/* Three-dot menu: ONE menu for the whole list, placed beside the clicked button */
+.act-list { position:fixed; z-index:1040; min-width:170px; background:#fff; border:1px solid var(--line); border-radius:0; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
-.act-item { display:flex; align-items:center; gap:12px; width:100%; padding:11px 16px; border:0; border-bottom:1px solid rgba(30,30,30,.1); background:transparent; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
+.act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); border-radius:0; background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
 .act-item:last-child { border-bottom:0; }
-.act-item:hover, .act-item:focus-visible { background:rgba(38,49,253,.1); outline:none; }
-.act-item i { font-size:1.05rem; line-height:1; flex:none; color:var(--blue); }
-/* Browsers without blur get a solid menu */
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-    .act-list { background:#fff; }
-}
+.act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
+.act-item i { font-size:1.05rem; line-height:1; flex:none; }
+.act-item.viewBtn i      { color:var(--blue); }
+.act-item.editPhotoBtn i { color:#d39e00; }
+.act-item.receivedBtn i  { color:#198754; }
+.act-item.qrBtn i        { color:var(--navy); }
 
 /* DataTables controls: flat */
 .dt-container .form-select, .dt-container .form-control { border-radius:0; }
@@ -267,20 +243,6 @@ a { color:var(--blue); }
 }
 
 /* ===== Responsive ===== */
-/* Medium screens: the overview becomes a strip above the list, so the list gets the full width */
-@media (max-width:1279px) {
-    .cols { grid-template-columns:minmax(0,1fr); gap:24px; }
-    #tableView, .side, .side-filter { grid-column:1; grid-row:auto; }
-    .side-filter { order:-2; }
-    .side { order:-1; position:static; max-height:none; overflow:visible; }
-    .side .meta, .side .meta tbody { display:block; margin-bottom:0; }
-    .side .meta tbody { display:grid; grid-template-columns:repeat(5,1fr); border:1px solid var(--line); }
-    .side .meta tr { display:flex; flex-direction:column; padding:8px 12px; border-left:1px solid var(--line); }
-    .side .meta tr:first-child { border-left:0; }
-    .side .meta td, .side .meta td:first-child { padding:0; border:0; width:auto; text-align:left; }
-    .side .meta td:last-child { font-size:1rem; font-weight:600; }
-    .side #statNote:not(:empty) { margin-top:8px; }
-}
 /* Tablet and phone: each person is a card with the label beside every detail */
 @media (max-width:991px) {
     .filter-row { grid-template-columns:1fr 1fr; }
@@ -299,9 +261,6 @@ a { color:var(--blue); }
 @media (max-width:575px) {
     .filter-row { grid-template-columns:1fr; }
     .filter-row .s-btn.full { width:100%; }
-    .side .meta tbody { display:block; border:0; }
-    .side .meta tr { flex-direction:row; justify-content:space-between; padding:7px 0; border-left:0; border-bottom:1px solid var(--line); }
-    .side .meta td:last-child { font-size:.85rem; }
 }
 </style>
 </head>
@@ -338,23 +297,6 @@ a { color:var(--blue); }
             <tbody></tbody>
         </table>
     </div>
-
-    <!-- ===== RIGHT: overview (follows the listed residents) ===== -->
-    <aside class="side side-ov">
-
-      <div class="box">
-        <h3>Overview</h3>
-        <table class="meta"><tbody>
-            <tr><td>Total Residents</td><td id="statResidents">…</td></tr>
-            <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>SPG</td><td id="statSpg">…</td></tr>
-            <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
-            <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
-            <tr><td>Other</td><td id="statOther">…</td></tr>
-        </tbody></table>
-        <p id="statNote" class="small text-muted mb-0"></p>
-      </div>
-
-    </aside>
 
     <!-- ===== TOP: filters ===== -->
     <aside class="side-filter">
@@ -716,7 +658,6 @@ $(document).ready(function () {
 
     /* ── Listed residents ── */
     let currentData = [];
-    let serverTotal = 0;   // total matches on the server when the list is capped (0 = not capped)
 
     /* Received-assistance count per person (id → count), loaded from ?counts=1 */
     let benefitCounts = {};
@@ -744,26 +685,6 @@ $(document).ready(function () {
         if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill text-danger me-1"></i>MFA';
         if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided';
         return '—';
-    }
-
-    /* ── Overview: total residents + voting status of the listed residents ── */
-    function updateOverview(rows) {
-        let y = 0, n = 0, u = 0, o = 0;
-        (rows || []).forEach(function (p) {
-            if (p.voter_status === 'Y') y++;
-            else if (p.voter_status === 'N') n++;
-            else if (p.voter_status === 'U') u++;
-            else o++;
-        });
-        const fmt = v => v.toLocaleString('en-US');
-        $('#statResidents').text(fmt((rows || []).length));
-        $('#statSpg').text(fmt(y));
-        $('#statMfa').text(fmt(n));
-        $('#statUndecided').text(fmt(u));
-        $('#statOther').text(fmt(o));
-        $('#statNote').text(serverTotal > 0
-            ? 'Showing the first 200 of ' + fmt(serverTotal) + ' matches. Choose a barangay or search to narrow it.'
-            : '');
     }
 
     /* ── Remarks tooltips: ONE delegated tooltip for the whole table ── */
@@ -883,7 +804,6 @@ $(document).ready(function () {
             if (page > 0) table.page(page).draw('page');
         }
 
-        updateOverview(data);
     }
 
     /* ── Search / fetch ──────────────────────────────────
@@ -917,14 +837,12 @@ $(document).ready(function () {
 
     function setEmptyText(text) { table.settings()[0].oLanguage.sEmptyTable = text; }
 
-    // Clear the page and show one message in the list (stat = text for the Overview numbers)
-    function showMessage(text, stat) {
+    // Clear the list and show one message
+    function showMessage(text) {
         setEmptyText(text);
         currentData = [];
         toggleActions(false);
         table.clear().draw();
-        $('#statResidents, #statSpg, #statMfa, #statUndecided, #statOther').text(stat);
-        $('#statNote').text('');
     }
 
     // Later searches wait a moment first, so quick answers don't flash the loading icon
@@ -932,7 +850,7 @@ $(document).ready(function () {
         clearTimeout(_loadingTimer);
         _loadingTimer = setTimeout(function () {
             $('#pageCols').addClass('is-loading');
-            showMessage('', '…');
+            showMessage('');
         }, 200);
     }
 
@@ -946,9 +864,8 @@ $(document).ready(function () {
        A background confirmation that changes nothing doesn't redraw. */
     function applyResult(raw, total, parsed, isNew) {
         stopLoading();
-        serverTotal = total;
         const rows = applySearchFilter(raw, parsed);
-        if (!isNew && sameRows(rows, currentData)) { updateOverview(currentData); return; }
+        if (!isNew && sameRows(rows, currentData)) return;
         currentData = rows;
         rebuildTable(currentData, !isNew);
     }
@@ -1011,7 +928,7 @@ $(document).ready(function () {
                 stopLoading();
                 showMessage(xhr.status === 401
                     ? 'Your session has ended. Please log in again.'
-                    : 'Could not load the residents. Please refresh the page.', '—');
+                    : 'Could not load the residents. Please refresh the page.');
             }
         });
     }
