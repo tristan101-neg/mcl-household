@@ -69,7 +69,7 @@ a { color:var(--blue); }
 
 /* While the data loads: one loader icon in the center; list, profile and overview stay hidden */
 .page-loader { display:none; grid-column:1 / -1; min-height:45vh; align-items:center; justify-content:center; }
-.page-loader svg { width:44px; height:44px; color:var(--ink); animation:page-spin 1.6s linear infinite; }
+.page-loader svg { width:44px; height:44px; color:#000; animation:page-spin 1.6s linear infinite; }
 @keyframes page-spin { to { transform:rotate(360deg); } }
 .cols.is-loading .page-loader { display:flex; }
 .cols.is-loading #tableView, .cols.is-loading .side-stack { display:none; }
