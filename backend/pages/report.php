@@ -265,8 +265,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .rp-card-b { padding:16px; }
 .panel-section-title { font-size:.82rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-bottom:8px; display:flex; align-items:center; gap:5px; }
 
-#rp_fontSizeBadge { font-size:.95rem; padding:3px 10px; border-radius:2px; color:#fff; font-weight:700; transition:background .3s; min-width:52px; text-align:center; white-space:nowrap; flex:none; }
-#rp_fontSizeNote { font-size:.87rem; transition:color .3s; }
 .rp-meters { display:grid; grid-template-columns:140px 1fr; gap:10px 10px; align-items:center; font-size:.9rem; color:var(--muted); }
 .rp-filters .rp-meters { grid-template-columns:120px minmax(0,1fr); }
 .rp-filters .lbl-top { align-self:start; }
@@ -373,12 +371,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
                         <span id="rp_colMeterText" style="white-space:nowrap;"></span>
                     </div>
 
-                    <span><i class="bi bi-fonts me-1"></i>Est. font size:</span>
-                    <div class="d-flex align-items-center gap-2">
-                        <span id="rp_fontSizeBadge" style="background:#198754;">10 pt</span>
-                        <span id="rp_fontSizeNote"></span>
-                    </div>
-
                     <span><i class="bi bi-phone-landscape me-1"></i>Orientation:</span>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <div class="form-check form-check-inline mb-0">
@@ -408,16 +400,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
                     <span><i class="bi bi-card-heading me-1"></i>Report Title:</span>
                     <div>
                         <input type="text" id="rp_reportTitleInput" class="form-control form-control-sm" value="ALL RESIDENTS" placeholder="ALL RESIDENTS" style="max-width:280px;">
-                    </div>
-                </div>
-
-                <div id="rp_colWarningBanner" class="mt-3" style="display:none;">
-                    <div id="rp_colWarningInner" class="d-flex align-items-start gap-2 p-2 rounded" style="font-size:.9rem;">
-                        <i id="rp_colWarningIcon" class="bi" style="font-size:1rem;flex-shrink:0;margin-top:1px;"></i>
-                        <div>
-                            <div id="rp_colWarningTitle" class="fw-semibold mb-1"></div>
-                            <div id="rp_colWarningSub" style="opacity:.85;"></div>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -566,20 +548,12 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
     const rp_colMeterFill     = document.getElementById('rp_colMeterFill');
     const rp_colMeterPct      = document.getElementById('rp_colMeterPct');
     const rp_colMeterText     = document.getElementById('rp_colMeterText');
-    const rp_colWarningBanner = document.getElementById('rp_colWarningBanner');
-    const rp_colWarningInner  = document.getElementById('rp_colWarningInner');
-    const rp_colWarningIcon   = document.getElementById('rp_colWarningIcon');
-    const rp_colWarningTitle  = document.getElementById('rp_colWarningTitle');
-    const rp_colWarningSub    = document.getElementById('rp_colWarningSub');
-    const rp_fontSizeBadge    = document.getElementById('rp_fontSizeBadge');
-    const rp_fontSizeNote     = document.getElementById('rp_fontSizeNote');
-    const fontOverrideEl   = document.getElementById('rp_fontSizeOverride');
+    const rp_orientWarn       = document.getElementById('rp_orientWarn');
+    const fontOverrideEl      = document.getElementById('rp_fontSizeOverride');
 
     document.querySelectorAll('input[name="rp_reportOrientation"]').forEach(el => {
         el.addEventListener('change', function () {
             updateColumnMeter();
-            const rp_orientWarn = document.getElementById('rp_orientWarn');
-            rp_orientWarn.style.display = (this.value === 'P' && rp_colWarningBanner.style.display !== 'none') ? '' : 'none';
             scheduleFontProbe();
         });
     });
@@ -607,89 +581,31 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
         rp_colMeterFill.style.width      = pct + '%';
         rp_colMeterFill.style.background = overflow ? '#dc3545' : caution ? '#fd7e14' : '#198754';
 
-        if (overflow) {
-            rp_colWarningBanner.style.display = '';
-            rp_colWarningInner.style.cssText  = 'background:#fee2e2;border:1px solid #dc3545;color:#7f1d1d;font-size:.9rem;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:2px;';
-            rp_colWarningIcon.className       = 'bi bi-exclamation-triangle-fill';
-            if (checked > maxCols) {
-                rp_colWarningTitle.textContent = `Too many columns (${checked}) — font will be forced smaller`;
-                rp_colWarningSub.textContent   = `Safe maximum for A4 ${isPortraitNow() ? 'Portrait' : 'Landscape'} is ${maxCols} columns. Remove columns or use a wider paper size.`;
-            } else {
-                rp_colWarningTitle.textContent = `Text is too small to read with ${checked} columns`;
-                rp_colWarningSub.textContent   = 'Remove wide columns (Remarks, Occupation, Education)' + (isPortraitNow() ? ' or switch to Landscape.' : '.');
-            }
-        } else if (caution) {
-            rp_colWarningBanner.style.display = '';
-            rp_colWarningInner.style.cssText  = 'background:#fff3cd;border:1px solid #fd7e14;color:#6b3700;font-size:.9rem;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:2px;';
-            rp_colWarningIcon.className       = 'bi bi-exclamation-circle-fill';
-            rp_colWarningTitle.textContent    = `Approaching column limit (${checked} of ${maxCols} safe)`;
-            rp_colWarningSub.textContent      = 'Readability may decrease. Consider removing low-priority columns.';
-        } else {
-            rp_colWarningBanner.style.display = 'none';
-        }
+        rp_orientWarn.style.display = (isPortraitNow() && (overflow || caution)) ? '' : 'none';
     }
 
-    function applyManualFont() {
-        const fs = parseFloat(fontOverrideEl.value);
-        pdfCritical = false;
-        updateColumnMeter();
-        rp_fontSizeBadge.textContent      = fs + ' pt (manual)';
-        rp_fontSizeBadge.style.background = fs < 6 ? '#dc3545' : fs < 7 ? '#fd7e14' : '#198754';
-        rp_fontSizeNote.style.color       = fs < 6 ? '#dc3545' : fs < 7 ? '#fd7e14' : '#6c757d';
-        rp_fontSizeNote.textContent       = fs < 6 ? 'Manual size — may be too small to read' : 'Manual size — the PDF will use this';
-    }
+    /* Asks the PDF generator if the text would be too small, only to color the
+       Column usage bar (red = too small to read). A manual font size skips it. */
+    function setCritical(on) { pdfCritical = on; updateColumnMeter(); }
 
     function scheduleFontProbe() {
-        if (fontOverrideEl.value) { clearTimeout(fontProbeTimer); applyManualFont(); return; }
         clearTimeout(fontProbeTimer);
-        rp_fontSizeBadge.textContent      = '…';
-        rp_fontSizeBadge.style.background = '#6c757d';
-        rp_fontSizeNote.textContent       = '';
+        if (fontOverrideEl.value) { setCritical(false); return; }
 
         fontProbeTimer = setTimeout(function () {
-            const colIdxs = getVisibleColIdxs();
-            const headers = colIdxs.map(ci => HEADERS[ci] || '').filter(Boolean);
-            if (headers.length === 0) { rp_fontSizeBadge.textContent = '—'; return; }
-
+            const colIdxs  = getVisibleColIdxs();
             const rowsData = reportView.slice(0, 80).map(row => colIdxs.map(ci => cellVal(row, ci)));
 
             const body = new URLSearchParams();
             body.append('probe',       '1');
-            body.append('headers',     JSON.stringify(headers));
+            body.append('headers',     JSON.stringify(colIdxs.map(ci => HEADERS[ci] || '')));
             body.append('rows',        JSON.stringify(rowsData));
-            body.append('orientation', document.querySelector('input[name="rp_reportOrientation"]:checked')?.value || 'L');
+            body.append('orientation', isPortraitNow() ? 'P' : 'L');
 
             fetch(PRINT_URL, { method: 'POST', body })
                 .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                .then(data => {
-                    const fs = parseFloat(data.font_size);
-                    rp_fontSizeBadge.textContent = fs + ' pt';
-                    pdfCritical = !!data.critical;
-                    updateColumnMeter();
-
-                    if (data.critical) {
-                        const over = data.num_cols - Math.floor(data.avail / 8);
-                        rp_fontSizeBadge.style.background = '#dc3545';
-                        rp_fontSizeNote.style.color       = '#dc3545';
-                        rp_fontSizeNote.textContent       = over > 0
-                            ? '\u26a0 Too small to read — remove ' + over + ' column(s)'
-                            : '\u26a0 Too small to read — remove wide columns (Remarks, Occupation, Education) or fewer columns';
-                    } else if (data.warning) {
-                        rp_fontSizeBadge.style.background = '#fd7e14';
-                        rp_fontSizeNote.style.color       = '#fd7e14';
-                        rp_fontSizeNote.textContent       = 'Small but printable — consider fewer columns';
-                    } else {
-                        rp_fontSizeBadge.style.background = '#198754';
-                        rp_fontSizeNote.style.color       = '#6c757d';
-                        rp_fontSizeNote.textContent       = 'Good \u2014 fits comfortably on ' + data.paper;
-                    }
-                })
-                .catch(() => {
-                    rp_fontSizeBadge.textContent      = '? pt';
-                    rp_fontSizeBadge.style.background = '#6c757d';
-                    rp_fontSizeNote.textContent       = 'Could not estimate font size';
-                    rp_fontSizeNote.style.color       = '#6c757d';
-                });
+                .then(data => { if (!fontOverrideEl.value) setCritical(!!data.critical); })
+                .catch(() => setCritical(false));
         }, 350);
     }
 
