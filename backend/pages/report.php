@@ -262,7 +262,8 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .rp-filters { margin:20px 0 28px; }
 .rp-filters h3 { font-size:1.15rem; font-weight:600; line-height:1.3; margin:0 0 4px; }
 .rp-filters p { font-size:.85rem; margin:0 0 14px; }
-.filter-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto; gap:14px 20px; align-items:end; }
+.filter-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:14px; align-items:end; }
+.f-opts { grid-column:1 / -1; order:1; }   /* own row, below Municipality and Barangay */
 .f-g label, .f-g .f-lbl { display:block; font-size:.82rem; color:var(--muted); margin-bottom:4px; }
 .f-g select { width:100%; height:42px; padding:8px 36px 8px 12px; border:1px solid var(--line); border-radius:2px; font:.85rem var(--font); color:var(--ink); outline:none; cursor:pointer; text-overflow:ellipsis; transition:border-color .15s;
     appearance:none; -webkit-appearance:none;
@@ -273,11 +274,11 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .s-btn:hover { background:var(--blue); color:#fff; }
 
 /* Options: same look as Landscape / Portrait (round, plain text), but more than one can be ticked */
-.f-checks { display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; min-height:42px; }
+.f-checks { display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; padding-top:4px; }
 .f-checks .form-check { margin:0; }
 .f-checks .form-check-label { margin:0; font-size:.85rem; color:var(--ink); cursor:pointer; }
-.f-checks .form-check-input { border-radius:50%; cursor:pointer; }
-.f-checks .form-check-input:checked { background-image:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e"); }
+.f-checks .form-check .form-check-input[type="checkbox"] { border-radius:50%; cursor:pointer; }
+.f-checks .form-check .form-check-input[type="checkbox"]:checked { background-image:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e"); }
 
 /* ===== Settings card ===== */
 .rp-card { background:#fff; border:1px solid var(--line); border-radius:2px; }
@@ -302,10 +303,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .col-dd-top { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
 .col-dd-list { display:grid; grid-template-columns:1fr 1fr; gap:4px 16px; padding:12px 14px; max-height:320px; overflow-y:auto; }
 
-@media (max-width: 1100px) {
-    .filter-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:14px; }
-    .f-opts { grid-column:1 / -1; order:1; }
-}
 @media (max-width: 575px) {
     .rp-wrap { padding:16px 12px 24px; }
     .filter-row { grid-template-columns:1fr; }
