@@ -258,19 +258,19 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .rp-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
 .rp-head h2 { font-family:var(--display); font-size:1.25rem; font-weight:700; text-transform:uppercase; letter-spacing:.02em; margin:0; }
 
-/* 3 columns: Settings | Filters | Options */
-.rp-grid { display:grid; grid-template-columns:minmax(0,1fr) 250px 230px; gap:16px; align-items:start; }
+/* 2 columns: Settings | Filters (both use the same label / field rows) */
+.rp-grid { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:16px; align-items:start; }
 .rp-card { background:#fff; border:1px solid var(--line); border-radius:2px; }
 .rp-card-h { padding:10px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
 .rp-card-b { padding:16px; }
 .panel-section-title { font-size:.82rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-bottom:8px; display:flex; align-items:center; gap:5px; }
 
-#rp_fontSizeBadge { font-size:.95rem; padding:3px 10px; border-radius:2px; color:#fff; font-weight:700; transition:background .3s; min-width:52px; text-align:center; }
+#rp_fontSizeBadge { font-size:.95rem; padding:3px 10px; border-radius:2px; color:#fff; font-weight:700; transition:background .3s; min-width:52px; text-align:center; white-space:nowrap; flex:none; }
 #rp_fontSizeNote { font-size:.87rem; transition:color .3s; }
 .rp-meters { display:grid; grid-template-columns:140px 1fr; gap:10px 10px; align-items:center; font-size:.9rem; color:var(--muted); }
-.rp-filters .form-label { font-size:.82rem; color:var(--muted); font-weight:500 !important; }
-.rp-filters .f-stack { display:flex; flex-direction:column; gap:12px; }
-.rp-filters .f-checks { display:flex; flex-direction:column; gap:10px; }
+.rp-filters .rp-meters { grid-template-columns:120px minmax(0,1fr); }
+.rp-filters .lbl-top { align-self:start; }
+.rp-filters .f-checks { display:flex; flex-direction:column; gap:10px; color:var(--ink); }
 
 .rp-card .form-control, .rp-card .form-select { border:1px solid var(--line); border-radius:2px; }
 .rp-card .form-control:hover, .rp-card .form-select:hover:not(:disabled),
@@ -289,13 +289,16 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 .col-dd-list { display:grid; grid-template-columns:1fr 1fr; gap:4px 16px; padding:12px 14px; max-height:320px; overflow-y:auto; }
 
 @media (max-width: 1100px) {
-    .rp-grid { grid-template-columns:minmax(0,1fr) 220px 200px; }
+    .rp-grid { grid-template-columns:minmax(0,1fr) 350px; }
 }
 @media (max-width: 900px) {
     .rp-grid { grid-template-columns:1fr; }
-    .rp-meters { grid-template-columns:1fr; }
+    .rp-filters .rp-meters { grid-template-columns:140px minmax(0,1fr); }   /* lines up with the card above */
     .rp-wrap { padding:16px 12px 24px; }
     .col-dd-list { grid-template-columns:1fr; }
+}
+@media (max-width: 575px) {
+    .rp-meters, .rp-filters .rp-meters { grid-template-columns:1fr; }
 }
 </style>
 
@@ -417,46 +420,39 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
             </div>
         </div>
 
-        <!-- CARD 2: Filters -->
+        <!-- CARD 2: Filters + options -->
         <div class="rp-card rp-filters">
-            <div class="rp-card-h"><div class="panel-section-title mb-0"><i class="bi bi-funnel-fill"></i> Filters</div></div>
             <div class="rp-card-b">
-                <div class="f-stack">
-                    <div>
-                        <label class="form-label mb-1">Municipality</label>
-                        <select id="rp_reportMuniFilter" class="form-select form-select-sm">
-                            <option value="">All Municipalities</option>
-                            <?php foreach ($municipalities as $m): ?>
-                                <option value="<?= htmlspecialchars($m) ?>"><?= htmlspecialchars($m) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label mb-1">Barangay</label>
-                        <select id="rp_reportBrgyFilter" class="form-select form-select-sm" disabled>
-                            <option value="">All Barangays</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-        </div>
+                <!-- Same layout as the settings card: label on the left, field on the right -->
+                <div class="rp-meters">
 
-        <!-- CARD 3: Options (checkboxes) -->
-        <div class="rp-card rp-filters">
-            <div class="rp-card-h"><div class="panel-section-title mb-0"><i class="bi bi-ui-checks"></i> Options</div></div>
-            <div class="rp-card-b">
-                <div class="f-checks">
-                    <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="rp_reportAssistOnlyFilter">
-                        <label class="form-check-label fw-semibold" for="rp_reportAssistOnlyFilter"><i class="bi bi-gift-fill text-warning me-1"></i> With Assistance Only</label>
-                    </div>
-                    <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="rp_reportHouseholdFilter">
-                        <label class="form-check-label fw-semibold" for="rp_reportHouseholdFilter"><i class="bi bi-house-fill text-primary me-1"></i> Group by Household</label>
-                    </div>
-                    <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="rp_reportHighlightHeadFilter">
-                        <label class="form-check-label fw-semibold" for="rp_reportHighlightHeadFilter"><i class="bi bi-highlighter text-warning me-1"></i> Highlight Family Head</label>
+                    <span><i class="bi bi-geo-alt me-1"></i>Municipality:</span>
+                    <select id="rp_reportMuniFilter" class="form-select form-select-sm">
+                        <option value="">All Municipalities</option>
+                        <?php foreach ($municipalities as $m): ?>
+                            <option value="<?= htmlspecialchars($m) ?>"><?= htmlspecialchars($m) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+
+                    <span><i class="bi bi-pin-map me-1"></i>Barangay:</span>
+                    <select id="rp_reportBrgyFilter" class="form-select form-select-sm" disabled>
+                        <option value="">All Barangays</option>
+                    </select>
+
+                    <span class="lbl-top"><i class="bi bi-ui-checks me-1"></i>Options:</span>
+                    <div class="f-checks">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="rp_reportAssistOnlyFilter">
+                            <label class="form-check-label fw-semibold" for="rp_reportAssistOnlyFilter"><i class="bi bi-gift-fill text-warning me-1"></i> With Assistance Only</label>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="rp_reportHouseholdFilter">
+                            <label class="form-check-label fw-semibold" for="rp_reportHouseholdFilter"><i class="bi bi-house-fill text-primary me-1"></i> Group by Household</label>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="rp_reportHighlightHeadFilter">
+                            <label class="form-check-label fw-semibold" for="rp_reportHighlightHeadFilter"><i class="bi bi-highlighter text-warning me-1"></i> Highlight Family Head</label>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -617,7 +613,7 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
                 rp_colWarningSub.textContent   = `Safe maximum for A4 ${isPortraitNow() ? 'Portrait' : 'Landscape'} is ${maxCols} columns. Remove columns or use a wider paper size.`;
             } else {
                 rp_colWarningTitle.textContent = `Text is too small to read with ${checked} columns`;
-                rp_colWarningSub.textContent   = 'Remove wide columns (Remarks, Occupation, Education) or switch to Landscape.';
+                rp_colWarningSub.textContent   = 'Remove wide columns (Remarks, Occupation, Education)' + (isPortraitNow() ? ' or switch to Landscape.' : '.');
             }
         } else if (caution) {
             rp_colWarningBanner.style.display = '';
