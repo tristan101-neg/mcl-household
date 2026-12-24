@@ -1,34 +1,12 @@
 <?php
 session_start();
-$canEdit = in_array($_SESSION['role'] ?? '', ['encoder', 'admin']);   // edit actions: encoder and admin only
-session_write_close();   // release the session lock so parallel requests don't queue up
 
+require_once __DIR__ .  '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/config.php';
-$db = getDB();
 
-/* ── Received-assistance counts per person (JSON, used by the info panel) ──
-   Answered BEFORE header.php loads, so this request stays light.
-   Called on page load and again after the Received modal closes.           */
-if (isset($_GET['counts'])) {
-    while (ob_get_level()) ob_end_clean();
-    header('Content-Type: application/json');
-    $counts = [];
-    if ($canEdit) {
-        try {
-            $counts = $db->query("
-                SELECT person_id, COUNT(*) AS c
-                FROM received_benefits
-                GROUP BY person_id
-            ")->fetchAll(PDO::FETCH_KEY_PAIR);
-        } catch (Throwable $e) {
-            error_log('Benefit counts error: ' . $e->getMessage());
-        }
-    }
-    echo $counts ? json_encode($counts) : '{}';
-    exit;
-}
-
-require_once __DIR__ . '/../../includes/header.php';
+// ── Restrict edit actions to encoder and admin only ───────────────────────
+$canEdit = in_array($_SESSION['role'] ?? '', ['encoder', 'admin']);
+$isAdmin = ($_SESSION['role'] ?? '') === 'admin';
 ?>
 
 <!DOCTYPE html>
@@ -42,7 +20,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.datatables.net/2.0.7/css/dataTables.bootstrap5.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
@@ -51,31 +29,32 @@ require_once __DIR__ . '/../../includes/header.php';
 <style>
 :root {
     --ink:#1e1e1e; --muted:#6b6a66; --line:#dcdcde; --blue:#2631fd; --red:#f11616; --navy:#0c1a55; --panel:#f6f7f7;
-    --display:'Anton','Arial Narrow',Impact,sans-serif;
-    --serif:Georgia,serif;
+    --display:'Inter',-apple-system,'Segoe UI',Arial,sans-serif;
     --font:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif;
 }
 body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--ink); -webkit-font-smoothing:antialiased; }
 a { color:var(--blue); }
 
-/* 1180px wrap: filter bar on top, then 3 columns: list | selected info | overview */
+/* Layout: 1180px wrap, filter bar on top, then 3 columns: list | selected resident | overview */
 .wrap { max-width:1180px; margin:0 auto; padding:0 24px; }
-.title-block { padding:44px 0 28px; }
 .cols { display:grid; grid-template-columns:minmax(0,1fr) 300px 200px; gap:28px 32px; padding:32px 0 64px; align-items:start; }
 #tableView { grid-column:1; grid-row:2; }
 .side { grid-column:2; grid-row:2; }
 .side.side-ov { grid-column:3; }
 .side-filter { grid-column:1 / -1; grid-row:1; }
 
-/* ===== Resident grid (image + name cards) ===== */
-#hhTable { width:100% !important; border:0 !important; --col-age:72px; --col-recv:120px; }
+/* Wide screens: wrapper is ignored, so both asides remain separate grid columns */
+.side-stack { display:contents; }
 
-/* Header row: AGE / RECEIVED ASSISTANCE labels above their columns */
+/* ===== Resident grid (image + name cards) ===== */
+#hhTable { width:100% !important; border:0 !important; --col-age:64px; --col-mem:80px; }
+
+/* Header row: AGE label above its column */
 #hhTable > thead, #hhTable > thead > tr, #hhTable > thead > tr > th { display:block; padding:0 !important; border:0 !important; background:transparent !important; box-shadow:none !important; }
 .list-head { display:flex; justify-content:flex-end; align-items:flex-end; padding:0 1px 6px 0; }
 .list-head span { flex:none; text-align:center; font-size:.72rem; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; line-height:1.25; padding:0 6px; }
-.list-head .lh-age  { width:var(--col-age); }
-.list-head .lh-recv { width:var(--col-recv); }
+.list-head .lh-age { width:var(--col-age); }
+.list-head .lh-mem { width:var(--col-mem); }
 
 /* tbody becomes the grid; each <tr> is one card */
 #hhTable > tbody { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
@@ -97,28 +76,25 @@ a { color:var(--blue); }
 .res-name .name-text { overflow-wrap:anywhere; min-width:0; }
 .res-name i { font-size:.95rem; }
 
-/* Age / Received assistance cells (after the name) */
+/* Age cell (after the name) */
 .res-cell { flex:none; align-self:stretch; display:flex; align-items:center; justify-content:center; border-left:1px solid var(--line); font-size:.85rem; font-weight:600; font-variant-numeric:tabular-nums; }
-.res-age  { width:var(--col-age); }
-.res-recv { width:var(--col-recv); }
+.res-age { width:var(--col-age); }
+.res-mem { width:var(--col-mem); }
 .res-cell.zero { color:var(--muted); font-weight:500; }
 
 .remarks-tooltip .tooltip-inner { background-color:#ea0000; color:#fff; font-size:.8rem; font-weight:500; padding:8px 12px; border-radius:2px; max-width:260px; text-align:left; }
 .remarks-tooltip .tooltip-arrow::before { border-top-color:#ea0000 !important; }
 .remarks-icon:hover { color:#0071ea79 !important; }
 
-/* Wide screens: wrapper is ignored, so both asides remain separate grid columns */
-.side-stack { display:contents; }
-
-/* ===== Side columns (selected info + overview + filters) ===== */
+/* ===== Right side ===== */
 .side { position:sticky; top:16px; }
 .side, .side-filter {
     align-self:start; text-align:left;
     max-height:calc(100vh - 32px);
     overflow-y:auto;
-    scrollbar-width:none;          /* hide the scrollbar (Firefox) */
+    scrollbar-width:none;
 }
-.side::-webkit-scrollbar, .side-filter::-webkit-scrollbar { display:none; }  /* hide it (Chrome/Edge/Safari) */
+.side::-webkit-scrollbar, .side-filter::-webkit-scrollbar { display:none; }
 .side h3, .side-filter h3 { font-size:1.15rem; font-weight:600; margin:0 0 12px; line-height:1.3; overflow-wrap:anywhere; }
 .side .box, .side-filter .box { margin-bottom:0; }
 .side-filter { position:static; max-height:none; overflow:visible; }
@@ -130,7 +106,7 @@ a { color:var(--blue); }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
 /* Selected resident: no border; the background follows the voting status */
-#infoBox { --pad:20px; background:#fff; border:0; border-radius:2px; padding:var(--pad); margin-bottom:0; }
+#infoBox { --pad:20px; background:#fff; border:0; border-radius:2px; padding:var(--pad); }
 /* Row lines reach both edges of the panel; the text keeps its side space */
 #infoBox .meta { width:calc(100% + 2 * var(--pad)); margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
 #infoBox .meta td:first-child { padding-left:var(--pad); }
@@ -143,6 +119,7 @@ a { color:var(--blue); }
 #infoBox .meta tr { display:flex; }
 #infoBox .meta td:first-child { flex:none; width:auto; padding-right:12px; }
 #infoBox .meta td:last-child { flex:1 1 0; min-width:0; }
+
 
 /* Whole panel is filled by voting status, with white text:
    SPG = green, MFA = red, Undecided = amber, no status = gray */
@@ -158,7 +135,7 @@ a { color:var(--blue); }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots:hover:not(:disabled),
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { background:rgba(255,255,255,.2); }
 
-/* Plain fields (not the login-style floating labels) */
+/* Plain fields */
 .f-g { margin-bottom:14px; text-align:left; }
 .f-g label { display:block; font-size:.82rem; color:var(--muted); margin-bottom:4px; }
 .f-g input, .f-g select { width:100%; height:42px; padding:8px 12px; border:1px solid var(--line); border-radius:2px; font:.85rem var(--font); color:var(--ink); background:#fff; outline:none; transition:border-color .15s; }
@@ -167,19 +144,18 @@ a { color:var(--blue); }
     background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231e1e1e' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center; }
 .f-g select:disabled { background-color:var(--panel); cursor:not-allowed; color:var(--muted); }
 
-/* Buttons: landing .btn / .btn.alt look */
+/* Buttons */
 .s-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; font:600 .85rem var(--font); padding:10px 22px; border:1px solid var(--blue); background:#fff; color:var(--blue); cursor:pointer; border-radius:2px; transition:background .15s, color .15s, border-color .15s; }
 .s-btn:hover:not(:disabled) { background:var(--blue); color:#fff; border-color:var(--blue); }
 .s-btn:disabled { opacity:.35; cursor:default; }
 .s-btn.full { width:100%; }
 
-/* Info tables (same table style as landing .meta) */
+/* Selected resident info */
 .meta { width:100%; border-collapse:collapse; font-size:.82rem; margin-bottom:14px; }
 .meta td { padding:9px 0; border-bottom:1px solid var(--line); vertical-align:top; text-align:left; }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-/* Photo above the name in the info panel */
 .info-photo { width:96px; height:96px; margin-bottom:14px; border:0; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
@@ -195,107 +171,36 @@ a { color:var(--blue); }
 .act-item:last-child { border-bottom:0; }
 .act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
 .act-item i { font-size:1.05rem; line-height:1; flex:none; }
-.act-item.viewBtn i      { color:var(--blue); }
-.act-item.editPhotoBtn i { color:#d39e00; }
-.act-item.receivedBtn i  { color:#198754; }
-.act-item.qrBtn i        { color:var(--navy); }
+.act-item.viewBtn i            { color:var(--blue); }
+.act-item.addMemberBtn i       { color:#198754; }
 
 /* DataTables controls: flat */
 .dt-container .form-select, .dt-container .form-control { border-radius:0; }
 .dt-container .dt-paging { margin-top:8px; }
 
-/* Edit modal: normal (light) border color, same as the page fields */
-#editPhotoModal .form-control,
-#editPhotoModal .form-select { border:1px solid var(--line); box-shadow:none; transition:border-color .15s; }
-#editPhotoModal .form-control:hover,
-#editPhotoModal .form-control:focus,
-#editPhotoModal .form-select:hover,
-#editPhotoModal .form-select:focus { border-color:var(--blue); box-shadow:none; }
-#editPhotoModal .form-control::file-selector-button { border-right:1px solid var(--line); }
-#editPhotoModal .modal-header,
-#editPhotoModal .modal-footer { border-color:var(--line); }
-#editPhotoModal .modal-content { border:1px solid var(--line); }
-#editPhotoPreview { border:1px solid var(--line) !important; }
-
-/* Action buttons: filled normally, darker fill on hover. View = blue, Edit = yellow, Add / Received = green */
-.s-btn.viewBtn      { background:var(--blue); border-color:var(--blue); color:#fff; }
-.s-btn.addBtn,
-.s-btn.receivedBtn  { background:#198754;     border-color:#198754;     color:#fff; }
-.s-btn.editPhotoBtn { background:#ffc107;     border-color:#ffc107;     color:#1e1e1e; }
-
-.s-btn.viewBtn:hover:not(:disabled)      { background:#1a23c9; border-color:#1a23c9; color:#fff; }
-.s-btn.addBtn:hover:not(:disabled),
-.s-btn.receivedBtn:hover:not(:disabled)  { background:#146c43; border-color:#146c43; color:#fff; }
-.s-btn.editPhotoBtn:hover:not(:disabled) { background:#d39e00; border-color:#d39e00; color:#1e1e1e; }
-
-/* Edit modal: Save button — outline normally, filled on hover */
-#editPhotoModal #saveEditPhotoBtn {
-    background: transparent;
-    color: var(--blue);
-    border: 1px solid var(--blue);
-    transition: background .15s, color .15s, border-color .15s;
-}
-#editPhotoModal #saveEditPhotoBtn:hover:not(:disabled),
-#editPhotoModal #saveEditPhotoBtn:focus-visible {
-    background: var(--blue);
-    color: #fff;
-    border-color: var(--blue);
-}
-#editPhotoModal #saveEditPhotoBtn:disabled {
-    opacity: .35;
-}
+/* ===== Choose member to edit (same look as the Household Members window) ===== */
+/* Choose-member window: same look as Household Members (members_table.php) */
+#pickMemberModal .modal-content { border-radius:0; }
+#pickMemberModal .modal-header, #pickMemberModal .modal-body, #pickMemberModal .modal-footer { background:#fff; }
+#pickMemberModal .modal-title { font-size:1.25rem; font-weight:500; }
+#pickMemberModal .table-responsive { max-height:55vh; overflow-y:auto; }
+#pickMemberModal thead th { position:sticky; top:0; z-index:1; }
+#pmBody tr[data-id] { cursor:pointer; }
+#pmBody .pm-check { width:1.2rem; height:1.2rem; cursor:pointer; margin:0; }
+.pm-you { font-size:.7rem; font-weight:700; color:var(--blue); margin-left:6px; letter-spacing:.03em; }
 
 /* While the MCL loader is showing, the modal box is see-through (logo sits on the dark backdrop) */
 #viewModal .modal-content:has(.mcl-loader),
-#receivedModal .modal-content:has(.mcl-loader) { background:transparent !important; border:0 !important; box-shadow:none !important; }
+#receivedModal .modal-content:has(.mcl-loader),
+#membersModal .modal-content:has(.mcl-loader) { background:transparent !important; border:0 !important; box-shadow:none !important; }
 #viewModal .mcl-loader .mcl-svg,
-#receivedModal .mcl-loader .mcl-svg { width:190px; }
-
-/* QR / Form button (navy) */
-.s-btn.qrBtn { background:var(--navy); border-color:var(--navy); color:#fff; }
-.s-btn.qrBtn:hover:not(:disabled) { background:#060e33; border-color:#060e33; color:#fff; }
-
-/* ===== Flat popups: chooser, QR codes, ID form (same look as the QR page) ===== */
-.idform-popup { border:none; border-radius:0 !important; box-shadow:none !important; padding:0 !important; width:360px !important; max-width:calc(100vw - 32px) !important; position:relative !important; font-family:var(--font) !important; }
-.idform-popup.qr-popup { width:460px !important; }
-.idform-popup .swal2-title { display:none !important; }
-.idform-popup .swal2-html-container { margin:0 !important; padding:0 !important; }
-.idform-popup .swal2-actions { display:none !important; }
-.idform-popup .swal2-validation-message { margin:8px 16px 0 16px; font-size:.8rem; }
-.idform-heading { display:flex; align-items:center; width:100%; height:48px; text-align:left !important; font-weight:700; font-size:1.05rem; letter-spacing:.02em; text-transform:uppercase; padding:0 48px 0 16px; border-bottom:1px solid var(--line); box-sizing:border-box; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.idform-close-x { position:absolute; top:0; right:0; width:48px; height:47px; display:flex; align-items:center; justify-content:center; font-size:1rem; cursor:pointer; color:var(--ink); background:transparent; border:none; padding:0; margin:0; z-index:10; transition:background .12s, color .12s; }
-.idform-close-x:hover { background:var(--red); color:#fff; }
-.idform-body { padding:12px 16px 16px; text-align:left !important; }
-.idform-field-label { display:block; width:100%; text-align:left !important; font-size:.82rem; color:var(--muted); margin:10px 0 4px; }
-.idform-field-input { display:block; width:100% !important; height:42px; margin:0 !important; padding:8px 12px; border:1px solid var(--line) !important; border-radius:2px !important; box-shadow:none !important; text-align:left !important; font:.85rem var(--font); box-sizing:border-box; transition:border-color .15s; }
-.idform-field-input:hover, .idform-field-input:focus { outline:none; border-color:var(--blue) !important; }
-.idform-save-wrap { display:flex; justify-content:flex-end !important; width:100%; margin-top:18px; }
-.idform-save-btn { background:var(--blue); color:#fff; border:1px solid var(--blue); border-radius:2px; padding:10px 28px; font:600 .85rem var(--font); letter-spacing:.03em; text-transform:uppercase; cursor:pointer; transition:background .15s, border-color .15s; }
-.idform-save-btn:hover { background:var(--ink); border-color:var(--ink); }
-
-/* Chooser list */
-.pick-list { display:flex; flex-direction:column; text-align:left; }
-.pick-item { display:flex; align-items:center; gap:14px; width:100%; padding:14px 16px; border:0; border-bottom:1px solid var(--line); background:#fff; text-align:left; font:600 .9rem var(--font); color:var(--ink); cursor:pointer; transition:background .12s, color .12s; }
-.pick-item:last-child { border-bottom:0; }
-.pick-item:hover, .pick-item:focus-visible { background:#f6f7ff; color:var(--blue); outline:none; }
-.pick-item .lead-ic { font-size:1.3rem; color:var(--blue); flex:none; }
-.pick-item small { display:block; font-weight:400; color:var(--muted); font-size:.78rem; line-height:1.3; }
-
-/* QR codes popup */
-.qr-pop-grid { display:grid; grid-template-columns:1fr 1fr; }
-.qr-pop-item { padding:16px; text-align:center; min-width:0; }
-.qr-pop-item + .qr-pop-item { border-left:1px solid var(--line); }
-.qr-label { font-size:.7rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
-.qr-pop-item img { display:block; width:100%; max-width:170px; height:auto; margin:0 auto; padding:6px; border:1px solid var(--line); box-sizing:border-box; }
-.qr-value { font-size:.75rem; color:var(--muted); margin-top:8px; overflow-wrap:anywhere; }
-.qr-empty { font-size:.82rem; color:var(--muted); padding:40px 0; }
-@media (max-width:420px) {
-    .qr-pop-grid { grid-template-columns:1fr; }
-    .qr-pop-item + .qr-pop-item { border-left:0; border-top:1px solid var(--line); }
-}
+#receivedModal .mcl-loader .mcl-svg,
+#membersModal .mcl-loader .mcl-svg { width:190px; }
+#receivedModal .mcl-loader .mcl-track,
+#membersModal .mcl-loader .mcl-track { stroke:#fff; stroke-opacity:.35; }
 
 /* ===== Responsive ===== */
-/* Narrower side columns (still sticky) */
+/* Narrower side column (still sticky) */
 @media (max-width:1100px) {
     .cols { grid-template-columns:minmax(0,1fr) 290px 180px; gap:28px 20px; }
     #infoBox { --pad:16px; }
@@ -309,20 +214,18 @@ a { color:var(--blue); }
         display:flex; flex-direction:column; gap:20px;
         grid-column:2; grid-row:2; align-self:start;
         position:sticky; top:16px;
-        max-height:calc(100vh - 32px); overflow-y:auto;
-        scrollbar-width:none;
+        max-height:calc(100vh - 32px); overflow-y:auto; scrollbar-width:none;
     }
     .side-stack::-webkit-scrollbar { display:none; }
-    .side-stack > .side { position:static; flex:none; align-self:stretch; width:100%; max-height:none; overflow:visible; }   /* both panels use the full column width */
+    .side-stack > .side { position:static; flex:none; align-self:stretch; width:100%; max-height:none; overflow:visible; }
+    .filter-row { grid-template-columns:1fr 1fr; }
 
     /* Slightly more compact so both fit on screen */
-    .side-stack #infoBox { --pad:16px; }
-    .side-stack .info-photo { width:72px; height:72px; margin-bottom:10px; }
+    #infoBox { --pad:16px; }
+    #infoBox .info-photo { width:72px; height:72px; margin-bottom:10px; }
     .side-stack .meta td { padding:6px 0; }
-
-    .filter-row { grid-template-columns:1fr 1fr; }
 }
-/* Mobile: filter, info, overview, then the list (not sticky) */
+/* Mobile: filter, profile, overview, then the list (not sticky) */
 @media (max-width:767px) {
     .cols { grid-template-columns:1fr; gap:28px; }
     .side-stack { display:contents; }
@@ -332,12 +235,13 @@ a { color:var(--blue); }
     .side { order:-1; }
 }
 @media (max-width:575px) {
-    #hhTable { --col-age:48px; --col-recv:84px; }
+    #hhTable { --col-age:44px; --col-mem:60px; }
     .list-head span { font-size:.66rem; padding:0 4px; }
     .filter-row { grid-template-columns:1fr; }
     .filter-row .s-btn.full { width:100%; }
 }
 </style>
+
 </head>
 <body>
 
@@ -350,10 +254,7 @@ a { color:var(--blue); }
     <div id="tableView">
         <table id="hhTable" class="table w-100">
             <thead><tr><th>
-                <div class="list-head">
-                    <span class="lh-age">Age</span>
-                    <?php if ($canEdit): ?><span class="lh-recv">Received Assistance</span><?php endif; ?>
-                </div>
+                <div class="list-head"><span class="lh-age">Age</span><span class="lh-mem">Members</span></div>
             </th></tr></thead>
             <tbody></tbody>
         </table>
@@ -363,8 +264,6 @@ a { color:var(--blue); }
 
     <!-- ===== MIDDLE: selected resident ===== -->
     <aside class="side">
-
-      <!-- Info for the selected row (defaults to the first row) -->
       <div class="box" id="infoBox">
         <div class="info-top">
             <div class="info-photo" id="infoPhoto"></div>
@@ -374,49 +273,44 @@ a { color:var(--blue); }
                 <div class="act-list" id="actList" hidden>
                     <button type="button" class="act-btn act-item viewBtn" disabled><i class="bi bi-eye"></i>View</button>
                     <?php if ($canEdit): ?>
-                    <button type="button" class="act-btn act-item editPhotoBtn" disabled><i class="bi bi-pen"></i>Edit</button>
-                    <button type="button" class="act-btn act-item receivedBtn" disabled><i class="bi bi-box-seam"></i>Received</button>
+                    <button type="button" class="act-btn act-item addMemberBtn" disabled><i class="bi bi-person-plus"></i>Add</button>
                     <?php endif; ?>
-                    <button type="button" class="act-btn act-item qrBtn" disabled><i class="bi bi-qr-code"></i><?= $canEdit ? 'QR / ID Form' : 'QR Codes' ?></button>
                 </div>
             </div>
         </div>
         <h3 id="infoName">Loading…</h3>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
-
     </aside>
 
     <!-- ===== RIGHT: overview (follows the listed residents) ===== -->
     <aside class="side side-ov">
-
       <div class="box">
         <h3>Overview</h3>
         <table class="meta"><tbody>
-            <tr><td>Total Residents</td><td id="statResidents">…</td></tr>
+            <tr><td>Residents</td><td id="statResidents">…</td></tr>
+            <tr><td>Households</td><td id="statHouseholds">…</td></tr>
             <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>SPG</td><td id="statSpg">…</td></tr>
             <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
             <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
             <tr><td>Other</td><td id="statOther">…</td></tr>
         </tbody></table>
-        <p id="statNote" class="small text-muted mb-0"></p>
       </div>
-
     </aside>
 
     </div><!-- /.side-stack -->
 
     <!-- ===== TOP: filters ===== -->
-    <aside class="side-filter">
+    <section class="side-filter">
       <div class="box">
-        <h3>Find a Resident</h3>
+        <h3>Find a Household</h3>
         <p>Search by name and filter by municipality or barangay.</p>
 
         <div class="filter-row">
         <div class="f-g">
             <label for="liveSearch">Fullname</label>
             <input type="text" id="liveSearch" autocomplete="off"
-                title='All words must match, in any order. Use "quotes" for an exact phrase and -word to exclude.'>
+                title='All words must match, in any order. Use "quotes" for an exact phrase, -word to exclude, and OR for alternatives.'>
         </div>
 
         <div class="f-g">
@@ -436,7 +330,7 @@ a { color:var(--blue); }
         <button type="button" id="resetBtn" class="s-btn full"><i class="bi bi-arrow-counterclockwise"></i> Reset</button>
         </div>
       </div>
-    </aside>
+    </section>
 
   </div>
 </main>
@@ -459,85 +353,48 @@ a { color:var(--blue); }
     </div>
 </div>
 
-<!-- EDIT PHOTO / BIRTHDAY / ID MODAL -->
-<div class="modal fade" id="editPhotoModal" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h6 class="modal-title fw-bold">Edit</h6>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-      <div class="modal-body">
-        <form id="editPhotoForm" enctype="multipart/form-data">
-          <input type="hidden" name="id" id="editPersonId">
-
-          <div class="text-center mb-3">
-            <img id="editPhotoPreview" src=""
-                style="width:120px;height:120px;object-fit:cover;border-radius:0;border:1px solid #ccc;">
-          </div>
-
-        <div class="mb-3">
-        <input type="file" name="profile_image" id="editPhotoFile"
-                class="form-control rounded-0" accept="image/jpeg,image/png,image/webp">
-        <div class="d-flex justify-content-between align-items-center mt-1">
-            <div class="form-text m-0">JPG, PNG or WEBP. Max 5MB.</div>
-            <button type="button" class="btn btn-outline-danger btn-sm rounded-0" id="deletePhotoBtn" style="display:none;">
-            <i class="bi bi-trash3 me-1"></i> Delete Photo
-            </button>
+<!-- MEMBERS MODAL -->
+<div class="modal fade" id="membersModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div id="membersContent" style="max-height:90vh; overflow-y:auto;"></div>
         </div>
-        </div>
-
-          <div class="mb-2">
-            <label class="form-label fw-semibold small">Birthday</label>
-            <input type="date" name="birthday" id="editBirthday"
-                   class="form-control rounded-0" required>
-          </div>
-
-          <div class="mb-2">
-            <label class="form-label fw-semibold small">ID Type</label>
-            <input type="text" name="id_type" id="editIdType"
-                   class="form-control rounded-0 text-uppercase"
-                   list="idTypeList" maxlength="100" autocomplete="off"
-                   placeholder="e.g. VOTER'S ID">
-            <datalist id="idTypeList">
-              <option value="VOTER'S ID">
-              <option value="NATIONAL ID (PHILSYS)">
-              <option value="DRIVER'S LICENSE">
-              <option value="PASSPORT">
-              <option value="SENIOR CITIZEN ID">
-              <option value="PWD ID">
-              <option value="UMID">
-              <option value="PRC ID">
-              <option value="POSTAL ID">
-              <option value="BARANGAY ID">
-            </datalist>
-          </div>
-
-          <div class="mb-2">
-            <label class="form-label fw-semibold small">ID Number</label>
-            <input type="text" name="res_id" id="editResId"
-                   class="form-control rounded-0 text-uppercase"
-                   maxlength="50" autocomplete="off"
-                   placeholder="Enter ID number">
-          </div>
-
-          <div class="mb-2">
-            <label class="form-label fw-semibold small">Remarks</label>
-            <textarea name="remarks" id="editRemarks"
-                      class="form-control rounded-0" rows="3"
-                      style="max-height:190px; overflow-y:auto;"
-                      placeholder="Optional remarks..."></textarea>
-          </div>
-        </form>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary rounded-0" data-bs-dismiss="modal">Cancel</button>
-        <button type="button" class="btn btn-primary rounded-0" id="saveEditPhotoBtn">
-          <i class="bi bi-check-lg me-1"></i> Save
-        </button>
-      </div>
     </div>
-  </div>
+</div>
+
+<!-- CHOOSE MEMBER TO EDIT -->
+<div class="modal fade" id="pickMemberModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title">Household Members</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-2">Tick one member to edit.</p>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm align-middle mb-0">
+                        <thead class="table-primary">
+                            <tr>
+                                <th class="text-center" style="width:70px;">SELECT</th>
+                                <th>NAME</th>
+                                <th class="text-center">RELATIONSHIP</th>
+                                <th class="text-center">GENDER</th>
+                                <th class="text-center">AGE</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pmBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary rounded-0" data-bs-dismiss="modal">Close</button>
+                <button type="button" id="pmEditBtn" class="btn btn-primary rounded-0" disabled>
+                    <i class="bi bi-check2-circle me-1"></i> Edit Member
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
@@ -545,24 +402,10 @@ a { color:var(--blue); }
 <script src="https://cdn.datatables.net/2.0.7/js/dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/2.0.7/js/dataTables.bootstrap5.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="/assets/js/sp-alert.js"></script>   <!-- success / error alert images (/assets/alerts/*.svg) -->
-<script>
-/* Fallback: if sp-alert.js isn't on the server, use SweetAlert's built-in icons */
-window.SpAlert = window.SpAlert || (function () {
-    function fire(icon, title, text, image, extra) {
-        return Swal.fire(Object.assign({ icon: icon, title: title || '', text: text || '' }, extra || {}));
-    }
-    return {
-        success: (t, x, i, e) => fire('success', t, x, i, e),
-        error:   (t, x, i, e) => fire('error',   t, x, i, e),
-        warning: (t, x, i, e) => fire('warning', t, x, i, e)
-    };
-})();
-</script>
 
 <script>
 const canEdit   = <?= json_encode($canEdit) ?>;
+const canDelete = <?= json_encode($isAdmin) ?>;
 
 $(document).ready(function () {
 
@@ -591,22 +434,22 @@ $(document).ready(function () {
         return ((p.first_name||'?')[0] + (p.last_name||'?')[0]).toUpperCase();
     }
 
-    /* Parse MM/DD/YYYY or YYYY-MM-DD (optionally with time) → {year, month, day} or null */
-    function parseDob(dobStr) {
-        if (!dobStr || dobStr === '0000-00-00') return null;
-        dobStr = String(dobStr);
+    function isHeadOf(p) {
+        return (p.relationship ?? '').trim().toLowerCase() === 'household head';
+    }
+
+    function calculateAge(dobStr) {
+        if (!dobStr) return null;
 
         let year, month, day;
 
         if (dobStr.includes('/')) {
-            // MM/DD/YYYY
-            const parts = dobStr.split(' ')[0].split('/');
+            const parts = dobStr.split('/');
             if (parts.length !== 3) return null;
             month = parseInt(parts[0], 10);
             day   = parseInt(parts[1], 10);
             year  = parseInt(parts[2], 10);
         } else if (dobStr.includes('-')) {
-            // YYYY-MM-DD (optionally with time)
             const datePart = dobStr.split(' ')[0].split('T')[0];
             const parts = datePart.split('-');
             if (parts.length !== 3) return null;
@@ -618,109 +461,104 @@ $(document).ready(function () {
         }
 
         if (!month || !day || !year) return null;
-        return { year, month, day };
-    }
 
-    function calculateAge(dobStr) {
-        const d = parseDob(dobStr);
-        if (!d) return null;
-
-        const dob   = new Date(d.year, d.month - 1, d.day);
+        const dob   = new Date(year, month - 1, day);
         const today = new Date();
 
         let age = today.getFullYear() - dob.getFullYear();
         const m = today.getMonth() - dob.getMonth();
-
-        if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
-            age--;
-        }
+        if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
 
         return age >= 0 ? age : null;
     }
 
+    /* Birthday as "Jan 5, 1990" ('' when missing or invalid). Reads YYYY-MM-DD and MM/DD/YYYY */
     const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-    /* Birthdate as "Jan 5, 1990" ('' when missing / invalid) */
-    function formatBirthdate(dobStr) {
-        const d = parseDob(dobStr);
-        if (!d || d.month < 1 || d.month > 12) return '';
-        return MONTHS[d.month - 1] + ' ' + d.day + ', ' + d.year;
+    function formatBirthday(dobStr) {
+        const date = String(dobStr ?? '').trim().split(/[ T]/)[0];
+        let m, y, mo, d;
+        if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(date)))        [, y, mo, d] = m;
+        else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date))) [, mo, d, y] = m;
+        else return '';
+        const name = MONTHS[Number(mo) - 1];
+        return name && Number(d) && Number(y) ? `${name} ${Number(d)}, ${y}` : '';
     }
 
-    /* ── Google-style search ─────────────────────────────
-       - Words in any order, ALL must match   : juan cruz
-       - "Exact phrase"                       : "dela cruz"
-       - -word / -"phrase" excludes           : cruz -mary
-       - Case and accent insensitive
-       The server is queried with the most selective positive term;
-       every other term is applied client-side on the returned rows. */
-    function normalizeText(s) {
-        return String(s ?? '')
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .toLowerCase()
-            .replace(/[,.;]+/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
+    function ageOf(p) {
+        if (p.age > 0) return p.age;
+        const a = calculateAge(p.birthday);
+        return a === null ? '' : a;
     }
 
-    function parseSearchQuery(raw) {
-        const include = [], exclude = [];
-        const re = /(-?)"([^"]+)"|(-?)(\S+)/g;
-        let m;
-        while ((m = re.exec(raw || '')) !== null) {
-            const neg  = (m[1] === '-') || (m[3] === '-');
-            const text = normalizeText(m[2] ?? m[4]);
-            if (!text || text === '-') continue;
-            (neg ? exclude : include).push(text);
+    /* ── Google-style search ── */
+    const norm = s => String(s || '')
+        .toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/,+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    // supports: word word | "exact phrase" | -exclude | a OR b
+    function parseQuery(q) {
+        const clauses = [];
+        const re = /(-)?"([^"]*)"|(\S+)/g;
+        let m, pendingOr = false;
+
+        while ((m = re.exec(q)) !== null) {
+            let term;
+            if (m[2] !== undefined) {
+                term = { raw: m[2].trim(), text: norm(m[2]), neg: !!m[1] };
+            } else {
+                const w = m[3];
+                if (w === 'OR' && clauses.length) { pendingOr = true; continue; }
+                if (w.length > 1 && w[0] === '-') term = { raw: w.slice(1), text: norm(w.slice(1)), neg: true };
+                else                              term = { raw: w,          text: norm(w),          neg: false };
+            }
+            if (!term.text) continue;
+
+            if (pendingOr && !term.neg) clauses[clauses.length - 1].push(term);
+            else clauses.push([term]);
+            pendingOr = false;
         }
-        // Most selective term goes to the server (longest wins)
-        const serverQ = include.slice().sort((a, b) => b.length - a.length)[0] || '';
-        return { include, exclude, serverQ };
+        return clauses;
     }
 
-    function buildHaystack(p) {
-        const first  = (p.first_name  ?? '').trim();
-        const middle = (p.middle_name ?? '').trim();
-        const last   = (p.last_name   ?? '').trim();
-        const ext    = (p.name_ext    ?? '').trim();
-        return normalizeText([
-            first, middle, last, ext,
-            last + ' ' + first,
-            p.family_head, p.relationship,
-            p.barangay, p.city_municipality,
-            p.occupation, p.remarks,
-            p.household_id, p.household_no, p.household_code, p.id
-        ].filter(v => v !== null && v !== undefined && v !== '').join(' '));
+    // One plain required word to send to the server so it returns fewer rows.
+    // With OR we send nothing, because any alternative may match.
+    function serverTerm(clauses) {
+        const c = clauses.find(alts => alts.length === 1 && !alts[0].neg);
+        return c ? c[0].raw : '';
     }
 
-    function applySearchFilter(rows, parsed) {
-        if (!parsed.include.length && !parsed.exclude.length) return rows;
-        return rows.filter(function (p) {
-            const hay = buildHaystack(p);
-            return parsed.include.every(t => hay.includes(t))
-                && !parsed.exclude.some(t => hay.includes(t));
-        });
+    function matchesQuery(p, clauses) {
+        if (!clauses.length) return true;
+        const hay = p._hay || (p._hay = norm([   // built once per person
+            buildName(p), formatAddress(p), p.relationship, p.occupation,
+            p.family_head, p.household_id
+        ].join(' ')));
+        return clauses.every(alts =>
+            alts.some(t => t.neg ? !hay.includes(t.text) : hay.includes(t.text))
+        );
     }
 
-    /* ── Avatar fallback chain: uploaded photo (/assets/res-img/) → MCL voter photo → icon ── */
-    function getAvatarSources(p) {
+    /* Ascending order by name (A → Z, accent and case insensitive) */
+    function sortByNameAsc(rows) {
+        // Names are built once and compared with one collator, so long lists stay fast
+        const cmp = new Intl.Collator('en', { sensitivity: 'base' }).compare;
+        return rows.map(p => [buildName(p), p])
+            .sort((a, b) => cmp(a[0], b[0]))
+            .map(x => x[1]);
+    }
+
+    /* ── Avatar fallback chain: voter photo → uploaded photo → placeholder ── */
+    // size: 128 for the 64px list box (and 2x screens), 240 for the info panel
+    function getAvatarSources(p, size) {
+        size = size || 128;
         const sources = [];
+        if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=' + size + '&h=' + size);
         if (p.profile_image) sources.push('/assets/res-img/' + encodeURIComponent(p.profile_image));
-        // 128px is plenty for the 64px list box (and 2x screens)
-        if (p.voter_picture) sources.push('../residents/img_proxy.php?f=' + encodeURIComponent(p.voter_picture) + '&w=128&h=128');
         return sources;
-    }
-
-    /* Edit modal preview: same order, moves to the next one when a file is missing */
-    function showEditPreview(p) {
-        const queue = getAvatarSources(p);
-        queue.push('/assets/icon/' + (p.sex === 'FEMALE' ? 'female' : 'male') + '.png');
-        const $img = $('#editPhotoPreview');
-        $img.off('error').on('error', function () {
-            if (queue.length) $img.attr('src', queue.shift());
-            else $img.off('error');
-        });
-        $img.attr('src', queue.shift());
     }
 
     window.avatarError = function (img, idx) {
@@ -740,16 +578,17 @@ $(document).ready(function () {
         img.style.height = sz;
     };
 
-    function buildPhotoImg(p, ini, icon) {
+    function buildPhotoImg(p, ini, icon, size, eager) {
         icon = icon || 36;
-        const sources = getAvatarSources(p);
+        const sources = getAvatarSources(p, size);
+        const load    = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
         const gender  = p.sex === 'FEMALE' ? 'female' : 'male';
         if (!sources.length) {
             return `<img src="/assets/icon/${gender}.png"
                             style="width:${icon}px;height:${icon}px;object-fit:contain;opacity:.75;"
                             onerror="this.outerHTML='<span style=\\'font-size:.85rem;font-weight:700;color:#1f2d3d;\\'>${ini}</span>';">`;
         }
-        return `<img src="${sources[0]}" loading="lazy" decoding="async"
+        return `<img src="${sources[0]}" ${load} decoding="async"
                         data-sources='${JSON.stringify(sources).replace(/'/g, "&#39;")}'
                         data-gender="${gender}"
                         data-icon="${icon}"
@@ -761,37 +600,25 @@ $(document).ready(function () {
         return `<div class="photo-box">${buildPhotoImg(p, ini, 36)}</div>`;
     }
 
+    function buildRemarksBadge(p) {
+        const remarks = (p.remarks ?? '').trim();
+        if (!remarks) return '';
+        return `<i class="bi bi-chat-square-text-fill text-secondary ms-1 remarks-icon"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="top"
+                    data-bs-custom-class="remarks-tooltip"
+                    title="${esc(remarks)}"
+                    style="cursor:help;"></i>`;
+    }
+
     /* ── Selection: info panel shows the first row, else the selected one ── */
-    let currentData = [];
+    let currentData = [];     // household heads shown in the list
+    let allMatches  = [];     // every matching resident (heads + members), for the Overview
     let selectedId  = null;
-    let isLoading   = true;   // true while waiting for the server with nothing to show yet
-    let serverTotal = 0;   // total matches on the server when the list is capped (0 = not capped)
+    let byId        = new Map();
 
-    /* Received-assistance count per person (id → count), loaded from ?counts=1 */
-    let benefitCounts = {};
-
-    function loadBenefitCounts() {
-        if (!canEdit) return;
-        $.ajax({ url: '?counts=1', dataType: 'json', cache: false })
-            .done(function (c) {
-                benefitCounts = c || {};
-                paintCounts();
-                refreshInfo();
-            });
-    }
-
-    /* Fill the "Received assistance" column of the rendered rows */
-    function paintCounts() {
-        if (!canEdit) return;
-        $('#hhTable .res-recv').each(function () {
-            const n = parseInt(benefitCounts[$(this).data('id')] || 0, 10);
-            $(this).text(n).toggleClass('zero', n === 0);
-        });
-    }
-
-    function refreshInfo() {
-        renderInfo(currentData.find(x => String(x.id) === String(selectedId)) || null);
-    }
+    function indexData() { byId = new Map(currentData.map(p => [String(p.id), p])); }
+    const findById = id => byId.get(String(id)) || null;
 
     function highlightSelected() {
         $('#hhTable .res-item').each(function () {
@@ -806,10 +633,36 @@ $(document).ready(function () {
         return '—';
     }
 
-    /* ── Overview: total residents + voting status of the listed residents ── */
+    /* Members per household (household_id → count), counted from the full list */
+    let memberCounts = {};
+
+    function membersOf(p) {
+        const n = parseInt(memberCounts[p.household_id], 10);
+        return isNaN(n) ? null : n;
+    }
+
+    function countMembers(rows) {
+        memberCounts = {};
+        rows.forEach(function (p) {
+            if (p.household_id) memberCounts[p.household_id] = (memberCounts[p.household_id] || 0) + 1;
+        });
+    }
+
+    // Fill the Members column of the rendered rows (rows render lazily, so also on every draw)
+    function paintMembers() {
+        $('#hhTable .res-mem').each(function () {
+            const p = findById($(this).data('id'));
+            const n = p ? membersOf(p) : null;
+            $(this).text(n === null ? '—' : n).toggleClass('zero', !n);
+        });
+    }
+
+    /* ── Overview: counts of the listed residents ── */
     function updateOverview(rows) {
         let y = 0, n = 0, u = 0, o = 0;
+        const hh = new Set();
         (rows || []).forEach(function (p) {
+            if (p.household_id) hh.add(String(p.household_id));
             if (p.voter_status === 'Y') y++;
             else if (p.voter_status === 'N') n++;
             else if (p.voter_status === 'U') u++;
@@ -817,16 +670,19 @@ $(document).ready(function () {
         });
         const fmt = v => v.toLocaleString('en-US');
         $('#statResidents').text(fmt((rows || []).length));
+        $('#statHouseholds').text(fmt(hh.size));
         $('#statSpg').text(fmt(y));
         $('#statMfa').text(fmt(n));
         $('#statUndecided').text(fmt(u));
         $('#statOther').text(fmt(o));
-        $('#statNote').text(serverTotal > 0
-            ? 'Showing the first 200 of ' + fmt(serverTotal) + ' matches. Choose a barangay or search to narrow it.'
-            : '');
     }
 
-    function renderInfo(p) {
+    let renderedRef = undefined;   // the row object the panel currently shows
+
+    function renderInfo(p, force) {
+        if (!force && p === renderedRef) return;
+        renderedRef = p;
+
         const $acts = $('#actRow .act-btn');
 
         // Panel background by voting status (no status = gray, no resident = white)
@@ -839,32 +695,32 @@ $(document).ready(function () {
         if (!p) {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
-            $('#infoName').text(isLoading ? 'Loading…' : 'No resident selected');
+            $('#infoName').text('No resident selected');
             $('#infoMeta').empty();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
+            $('#actRow .deleteHouseholdBtn').hide();
             return;
         }
         $acts.prop('disabled', false).data('id', p.id).attr('data-id', p.id);
 
-        const isHead  = (p.relationship ?? '').toUpperCase() === 'HOUSEHOLD HEAD';
-        const age     = (p.age > 0) ? p.age : (calculateAge(p.birthday) ?? '');
-        const bdayTxt = formatBirthdate(p.birthday);
+        const isHead = isHeadOf(p);
+        // The "delete entire household" button only makes sense on the Household Head
+        $('#actRow .deleteHouseholdBtn').toggle(isHead);
+
+        const occ     = (p.occupation && p.occupation.trim()) ? p.occupation.trim() : '';
         const remarks = (p.remarks ?? '').trim();
 
-        // Birthdate, then a comma and the age (e.g. "Jan 5, 1990, 34")
-        const bdayHtml = [bdayTxt, age !== '' ? String(age) : '']
-            .filter(Boolean).map(esc).join(' : ') || '—';
-
         const rows = [
-            ['Address',   esc(formatAddress(p))],
-            ['Birthdate', bdayHtml],
+            ['Members',      esc(membersOf(p) ?? '—')],   // people in this household
+            ['Address',      esc(formatAddress(p))],
+            ['Birthday',     esc(formatBirthday(p.birthday) || '—')],
+            ['Occupation',   esc(occ || '—')],
             ['Voting Status', voterHtml(p)]
         ];
-        if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
-        if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
+        if (!isHead && p.family_head) rows.splice(1, 0, ['Family head', esc(p.family_head)]);
         if (remarks) rows.push(['Remarks', esc(remarks)]);
 
-        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
+        $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56, 240, true)).css('display', 'flex');
         $('#infoName').text(buildName(p));
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
@@ -872,8 +728,7 @@ $(document).ready(function () {
     function selectResident(id, fromUser) {
         selectedId = id;
         highlightSelected();
-        refreshInfo();
-        // Only mobile needs to scroll up: on wider screens the panel is sticky
+        renderInfo(findById(id));
         if (fromUser && window.matchMedia('(max-width: 767px)').matches) {
             document.getElementById('infoBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
@@ -892,9 +747,6 @@ $(document).ready(function () {
         }
     });
 
-    /* ── Remarks tooltips: ONE delegated tooltip for the whole table ── */
-    new bootstrap.Tooltip(document.body, { selector: '#hhTable [data-bs-toggle="tooltip"]' });
-
     /* ── DataTable (one column: image + name, shown as a grid) ── */
     let table = $('#hhTable').DataTable({
         order: [],
@@ -905,20 +757,23 @@ $(document).ready(function () {
         destroy: true,
         autoWidth: false,
         deferRender: true,
-        language: { emptyTable: 'Loading…' /* becomes 'No residents found.' when the data has arrived */ },
+        language: { emptyTable: 'Loading…' },
         drawCallback: function (settings) {
             highlightSelected();
-            paintCounts();   // rows render lazily (deferRender), so fill counts on every draw
+            paintMembers();
 
             // No results: hide "entries per page", "Showing 0 to 0..." and pagination.
-            // Only the "No residents found." text stays.
             const empty = settings.fnRecordsDisplay() === 0;
             $(settings.nTableWrapper)
                 .find('.dt-length, .dt-info, .dt-paging')
                 .css('display', empty ? 'none' : '');
+
             $('#hhTable .list-head').css('visibility', empty ? 'hidden' : '');
         }
     });
+
+    /* Remarks tooltips: ONE delegated tooltip for the whole table */
+    new bootstrap.Tooltip(document.body, { selector: '#hhTable [data-bs-toggle="tooltip"]' });
 
     /* ── Location JSON (default: Municipality = All, Barangay = All) ── */
     let locationData = {};
@@ -933,7 +788,7 @@ $(document).ready(function () {
             });
             $brgy.prop('disabled', false);
             if (selectFirst && locationData[mun].length) {
-                $brgy.val(locationData[mun][0]);   // first barangay
+                $brgy.val(locationData[mun][0]);
             }
         } else {
             $brgy.prop('disabled', true);
@@ -956,18 +811,20 @@ $(document).ready(function () {
         });
 
     $('#municipalityFilter').on('change', function () {
-        fillBarangays($(this).val(), false);   // manual change: barangay stays "All" (use true to auto-pick first)
+        fillBarangays($(this).val(), false);   // barangay stays "All" after changing the municipality
         triggerSearch();
     });
 
-    $('#barangayFilter').on('change', triggerSearch);
+    $('#barangayFilter').on('change', function () { triggerSearch(); });
 
-    // Typing: the list updates at once from what is already loaded,
-    // and the server is asked only after a short pause (see runSearch)
-    $('#liveSearch').on('input', function () { runSearch(true); });
+    let _searchDebounce = null;
+    $('#liveSearch').on('input', function () {
+        clearTimeout(_searchDebounce);
+        _searchDebounce = setTimeout(triggerSearch, 120);
+    });
 
-    /* ── Build list rows (all rows added in ONE batch) ── */
-    function rebuildTable(data) {
+    /* ── Build list rows ─────────────────────────────── */
+    function rebuildTable(data, keepPage) {
         table.clear();
 
         // Keep the current selection if it is still listed, otherwise fall back to the first row
@@ -975,191 +832,109 @@ $(document).ready(function () {
             selectedId = (data && data.length) ? data[0].id : null;
         }
 
-        const badges = {
-            Y: '<i class="bi bi-check-circle-fill text-success ms-1" title="SPG"></i>',
-            N: '<i class="bi bi-x-circle-fill text-danger ms-1" title="MFA"></i>',
-            U: '<i class="bi bi-question-circle-fill text-warning ms-1" title="UNDECIDED"></i>'
-        };
+        indexData();
 
-        // Photo priority: uploaded profile_image → voter DB picture →
-        // gender placeholder icon → initials as final fallback.
-        const rows = (data || []).map(function (p) {
-            const age = (p.age > 0) ? p.age : calculateAge(p.birthday);
-            const ageCell  = `<div class="res-cell res-age${age === null || age === '' ? ' zero' : ''}">${age === null || age === '' ? '—' : esc(age)}</div>`;
-            const recvCell = canEdit
-                ? `<div class="res-cell res-recv" data-id="${esc(p.id)}">${esc(benefitCounts[p.id] || 0)}</div>`
-                : '';
+        const rowsHtml = (data || []).map(function (p) {
+            const nameLabel = buildName(p);
+            const ini       = getInitials(p);
+
+            let voterBadge = '';
+            if (p.voter_status === 'Y') {
+                voterBadge = `<i class="bi bi-check-circle-fill text-success ms-1" title="SPG"></i>`;
+            } else if (p.voter_status === 'N') {
+                voterBadge = `<i class="bi bi-x-circle-fill text-danger ms-1" title="MFA"></i>`;
+            } else if (p.voter_status === 'U') {
+                voterBadge = `<i class="bi bi-question-circle-fill text-warning ms-1" title="UNDECIDED"></i>`;
+            }
+
+            const remarksBadge = buildRemarksBadge(p);
+            const photoCell    = buildTablePhotoCell(p, ini);
+
+            const age          = ageOf(p);
+
             return [
                 `<div class="res-item" data-id="${p.id}" tabindex="0" role="button">
-                    ${buildTablePhotoCell(p, getInitials(p))}
+                    ${photoCell}
                     <div class="res-name">
-                        <span class="name-text">${esc(buildName(p))}</span>${badges[p.voter_status] || ''}${buildRemarksBadge(p)}
+                        <span class="name-text">${esc(nameLabel)}</span>${voterBadge}${remarksBadge}
                     </div>
-                    ${ageCell}${recvCell}
+                    <div class="res-cell res-age${age === '' ? ' zero' : ''}">${age === '' ? '—' : esc(age)}</div>
+                    <div class="res-cell res-mem" data-id="${p.id}">—</div>
                 </div>`
             ];
         });
 
-        table.rows.add(rows).draw();   // one batch, one draw
-        updateOverview(data);
-        refreshInfo();
+        table.rows.add(rowsHtml).draw(keepPage ? 'page' : true);   // one batch, one draw
+        updateOverview(allMatches);
+        renderInfo(findById(selectedId), true);
     }
 
-    /* ── Search / fetch ──────────────────────────────────
-       Fast path, so the list reacts while you type:
-       1. Every server reply is cached (same words + same place = no request).
-       2. If the last full (not capped) reply already holds every possible
-          match — you only typed more letters — the list is filtered right
-          away from it, and the server is asked in the background to confirm.
-       3. Only when neither applies does the list wait for the server
-          (150 ms after the last key instead of 300 ms).                     */
-    let _searchXhr      = null;
-    let _searchDebounce = null;
-    let _searchSeq      = 0;
-    const searchCache   = new Map();   // key → { rows, total }
-    let lastBase        = null;        // last uncapped reply: { q, mun, brgy, rows }
+    /* ── Search / fetch ────────────────────────────────
+       The full list is fetched once and kept in memory. Searching and
+       filtering then happen right here, without asking the server again.
+       It is fetched again (in the background) after a window closes. */
+    let allResidents = null;   // every resident, A → Z (null = not loaded yet)
+    let _listXhr     = null;
+    let _lastReply   = '';     // to skip redrawing when nothing changed
 
-    const searchKey = (q, mun, brgy) => q + '\u0001' + mun + '\u0001' + brgy;
-
-    function clearSearchCache() {
-        searchCache.clear();
-        lastBase = null;
-    }
-
-    function sameIds(a, b) {
-        if (a.length !== b.length) return false;
-        for (let i = 0; i < a.length; i++) if (String(a[i].id) !== String(b[i].id)) return false;
-        return true;
-    }
-
-    /* ── "Loading…" while the data is on its way ── */
-    let _loadingTimer = null;
-
-    function setEmptyText(text) { table.settings()[0].oLanguage.sEmptyTable = text; }
-
-    // Clear the page and show one message in the list (stat = text for the Overview numbers)
-    function showMessage(text, stat) {
-        setEmptyText(text);
-        currentData = [];
-        selectedId  = null;
-        table.clear().draw();
-        renderInfo(null);
-        $('#statResidents, #statSpg, #statMfa, #statUndecided, #statOther').text(stat);
-        $('#statNote').text('');
-    }
-
-    // Later searches wait a moment first, so quick answers don't flash "Loading…"
-    function startLoading() {
-        clearTimeout(_loadingTimer);
-        _loadingTimer = setTimeout(function () {
-            isLoading = true;
-            showMessage('Loading…', '…');
-        }, 200);
-    }
-
-    function stopLoading() {
-        clearTimeout(_loadingTimer);
-        isLoading = false;
-        setEmptyText('No residents found.');
-    }
-
-    /* Show rows; resetSel = new search (panel jumps to the first row).
-       A background confirmation that changes nothing doesn't redraw. */
-    function applyResult(raw, total, parsed, resetSel) {
-        stopLoading();
-        serverTotal = total;
-        const rows = applySearchFilter(raw, parsed);
-        if (!resetSel && sameIds(rows, currentData)) { updateOverview(currentData); return; }
-        currentData = rows;
-        if (resetSel) selectedId = null;
-        rebuildTable(currentData);
-    }
-
-    /* Same name rule as search_api.php, so the instant list equals the server's:
-       start of any word in the last / first name, start of the middle name,
-       or the exact household id. */
-    function serverMatches(p, q) {
-        if (!q) return true;
-        const last = normalizeText(p.last_name), first = normalizeText(p.first_name);
-        return (' ' + last).includes(' ' + q)
-            || (' ' + first).includes(' ' + q)
-            || normalizeText(p.middle_name).startsWith(q)
-            || (/^\d+$/.test(q) && String(p.household_id) === String(parseInt(q, 10)));
-    }
-
-    /* Instant answer from memory: 'exact' (cached reply), 'subset' (filtered
-       from a broader reply), or null (must wait for the server). */
-    function showFromMemory(ctx) {
-        const hit = searchCache.get(ctx.key);
-        if (hit) { applyResult(hit.rows, hit.total, ctx.parsed, true); return 'exact'; }
-
-        if (lastBase && lastBase.mun === ctx.mun && lastBase.brgy === ctx.brgy &&
-            ctx.parsed.serverQ.includes(lastBase.q)) {
-            applyResult(lastBase.rows.filter(p => serverMatches(p, ctx.parsed.serverQ)), 0, ctx.parsed, true);
-            return 'subset';
-        }
-        return null;
-    }
-
-    function fetchSearch(ctx, shownAlready) {
-        if (_searchXhr && _searchXhr.readyState !== 4) _searchXhr.abort();
-        const seq = ++_searchSeq;
-        if (!shownAlready) startLoading();
-
-        _searchXhr = $.ajax({
+    function loadResidents(keepSelection) {
+        if (_listXhr && _listXhr.readyState !== 4) _listXhr.abort();
+        _listXhr = $.ajax({
             url: '../residents/search_api.php',
             type: 'GET',
             dataType: 'json',
             cache: false,
-            data: { q: ctx.parsed.serverQ, municipality: ctx.mun, barangay: ctx.brgy, all: 1 },   // all=1: every match, no 200 limit
+            data: { all: 1 },   // every resident, no 200 limit
             success: function (data, status, xhr) {
-                // X-Total-Count is sent only when the list was capped (not with all=1)
-                const total = parseInt(xhr.getResponseHeader('X-Total-Count') || '0', 10) || 0;
-                const raw   = Array.isArray(data) ? data : [];
-
-                if (searchCache.size > 60) searchCache.delete(searchCache.keys().next().value);
-                searchCache.set(ctx.key, { rows: raw, total: total });
-                // Keep the full list of this place once loaded, so every search is instant
-                const haveFull = lastBase && lastBase.q === '' && lastBase.mun === ctx.mun && lastBase.brgy === ctx.brgy;
-                if (total === 0 && !(haveFull && ctx.parsed.serverQ)) lastBase = { q: ctx.parsed.serverQ, mun: ctx.mun, brgy: ctx.brgy, rows: raw };
-
-                if (seq !== _searchSeq) return;   // a newer search is already showing
-                applyResult(raw, total, ctx.parsed, !shownAlready);
+                if (keepSelection === true && xhr.responseText === _lastReply) return;   // nothing changed
+                _lastReply = xhr.responseText;
+                table.settings()[0].oLanguage.sEmptyTable = 'No household heads found.';
+                allResidents = sortByNameAsc(Array.isArray(data) ? data : []);
+                countMembers(allResidents);
+                triggerSearch(keepSelection);
             },
             error: function (xhr, status) {
-                if (status === 'abort') return; // expected, not a real error
+                if (status === 'abort') return;
                 console.error('AJAX ERROR:', xhr.responseText);
-                if (shownAlready) return;       // the list on screen is still usable
-                stopLoading();
-                showMessage(xhr.status === 401
+                if (allResidents !== null) return;   // the list on screen is still usable
+                $('#hhTable td.dt-empty').text(xhr.status === 401
                     ? 'Your session has ended. Please log in again.'
-                    : 'Could not load the residents. Please refresh the page.', '—');
+                    : 'Could not load the list. Please refresh the page.');
+                $('#infoName').text('No resident selected');
+                $('#statResidents, #statHouseholds, #statSpg, #statMfa, #statUndecided, #statOther').text('—');
             }
         });
     }
 
-    function runSearch(fromTyping) {
-        clearTimeout(_searchDebounce);
-        const parsed = parseSearchQuery($('#liveSearch').val());
-        const mun    = $('#municipalityFilter').val() || '';
-        const brgy   = $('#barangayFilter').val() || '';
-        const ctx    = { parsed, mun, brgy, key: searchKey(parsed.serverQ, mun, brgy) };
-
-        const shown = showFromMemory(ctx);
-        if (shown === 'exact') {
-            if (_searchXhr && _searchXhr.readyState !== 4) _searchXhr.abort();
-            ++_searchSeq;                  // drop any reply still on its way
-            return;
-        }
-        if (fromTyping) {
-            _searchDebounce = setTimeout(() => fetchSearch(ctx, !!shown), shown ? 300 : 150);
-        } else {
-            fetchSearch(ctx, !!shown);
-        }
+    /* Same name rule as search_api.php: start of any word in the last / first
+       name, start of the middle name, or the exact household id. */
+    function nameMatches(p, q) {
+        if (!q) return true;
+        if (!p._n) p._n = [' ' + norm(p.last_name), ' ' + norm(p.first_name), norm(p.middle_name)];
+        return p._n[0].includes(' ' + q) || p._n[1].includes(' ' + q) || p._n[2].startsWith(q)
+            || (/^\d+$/.test(q) && String(p.household_id) === String(parseInt(q, 10)));
     }
 
-    // Filters, Reset and the first load ask right away
-    function triggerSearch() { runSearch(false); }
+    function triggerSearch(keepSelection) {
+        if (allResidents === null) return;   // still loading: runs by itself when the list arrives
+        const clauses = parseQuery($('#liveSearch').val());
+        const q       = norm(serverTerm(clauses));
+        const mun     = norm($('#municipalityFilter').val());
+        const brgy    = norm($('#barangayFilter').val());
+
+        const rows = allResidents.filter(p =>
+            (!mun  || norm(p.city_municipality) === mun) &&
+            (!brgy || norm(p.barangay) === brgy) &&
+            nameMatches(p, q) && matchesQuery(p, clauses));
+        // The Overview counts every match; the list shows only the household heads, A → Z
+        allMatches  = rows;
+        currentData = rows.filter(isHeadOf);
+        if (keepSelection !== true) selectedId = null;   // new search → first row
+        rebuildTable(currentData, keepSelection === true);
+    }
+
+    // Fetch again after the head is changed in the members modal (keep the selection)
+    $(document).on('household:updated', function () { loadResidents(true); });
 
     /* ── Modal helpers ───────────────────────────────── */
     $(document).on('hidden.bs.modal', '.modal', function () {
@@ -1167,10 +942,7 @@ $(document).ready(function () {
         $('body').removeClass('modal-open').css({ overflow: '', 'padding-right': '' });
     });
 
-    // After the Received modal closes, refresh the "Received assistance" count
-    $(document).on('hidden.bs.modal', '#receivedModal', loadBenefitCounts);
-
-    /* MCL loader markup: the logo with the bar running around it.
+    /* MCL loader markup: the logo with the bar running around it (same as the navbar).
        MCL_LOADER_SVG comes from navbar.php; falls back to a plain spinner. */
     window.mclLoaderHtml = function () {
         const svg = (typeof MCL_LOADER_SVG !== 'undefined')
@@ -1181,7 +953,7 @@ $(document).ready(function () {
 
     window.openInModal = function (url, modalId, contentId) {
         const $content = $(contentId);
-        $content.html(mclLoaderHtml());   // MCL logo with the loading bar (from navbar.php)
+        $content.html(mclLoaderHtml());   // MCL logo with the loading bar
         let instance = bootstrap.Modal.getOrCreateInstance(document.getElementById(modalId));
         instance.show();
         $.ajax({
@@ -1219,21 +991,218 @@ $(document).ready(function () {
 
     /* ── Button handlers (panel buttons act on the selected resident) ── */
     $(document).on('click', '.viewBtn', function () {
-        openModal('viewModal', '#viewContent', '../residents/view_res.php?id=' + $(this).data('id'));
+        openModal('viewModal', '#viewContent', '../residents/view.php?id=' + $(this).data('id'));
     });
 
-    $(document).on('click', '.receivedBtn', function () {
-        openModal('receivedModal', '#receivedContent', '../assistance/received.php?id=' + $(this).data('id'));
+    /* ── Edit: choose which household member to edit ───── */
+    let pmPickedId = null;
+
+    function openEditForm(id) {
+        openModal('viewModal', '#viewContent', '../residents/add.php?edit=' + encodeURIComponent(id));
+    }
+
+    function pmRender(members, preselectId) {
+        const $body = $('#pmBody');
+        if (!members.length) {
+            $body.html('<tr><td colspan="5" class="text-center text-muted py-4">No members found.</td></tr>');
+            pmSelect(null);
+            return;
+        }
+        // Household Head first, then by name
+        members = members.slice().sort((a, b) =>
+            (isHeadOf(b) - isHeadOf(a)) ||
+            buildName(a).localeCompare(buildName(b), 'en', { sensitivity: 'base' }));
+
+        $body.html(members.map(function (m) {
+            const age = ageOf(m);
+            const rel = ((m.relationship || '').toString().trim() || '').toUpperCase();
+            const sex = ((m.sex || '').toString().trim()).toUpperCase();
+            return `<tr data-id="${esc(m.id)}">
+                        <td class="text-center"><input type="checkbox" class="form-check-input pm-check" aria-label="Select ${esc(buildName(m))}"></td>
+                        <td class="text-start">${esc(buildName(m))}${String(m.id) === String(preselectId) ? '<span class="pm-you">CURRENT</span>' : ''}</td>
+                        <td class="text-center">${esc(rel)}</td>
+                        <td class="text-center">${esc(sex)}</td>
+                        <td class="text-center">${age === '' ? '' : esc(age)}</td>
+                    </tr>`;
+        }).join(''));
+        pmSelect(preselectId);
+    }
+
+    // One member at a time (the boxes act like radio buttons)
+    function pmSelect(id) {
+        pmPickedId = id !== null && $('#pmBody tr[data-id="' + id + '"]').length ? String(id) : null;
+        $('#pmBody tr[data-id]').each(function () {
+            const on = String($(this).data('id')) === pmPickedId;
+            $(this).toggleClass('table-warning', on).find('.pm-check').prop('checked', on);
+        });
+        $('#pmEditBtn').prop('disabled', pmPickedId === null);
+    }
+
+    $(document).on('click', '#pmBody tr[data-id]', function (e) {
+        const id = String($(this).data('id'));
+        // Clicking the ticked box again clears it; anything else on the row picks it
+        if ($(e.target).hasClass('pm-check') && !e.target.checked) { pmSelect(null); return; }
+        pmSelect(id);
     });
 
-    /* ── Delete with Admin Password ──────────────────── */
+    $(document).on('dblclick', '#pmBody tr[data-id]', function () {
+        pmSelect(String($(this).data('id')));
+        $('#pmEditBtn').trigger('click');
+    });
+
+    $('#pmEditBtn').on('click', function () {
+        if (pmPickedId === null) return;
+        const id = pmPickedId;
+        const el = document.getElementById('pickMemberModal');
+        // Open the edit form only after this window has fully closed
+        $(el).one('hidden.bs.modal', function () { openEditForm(id); });
+        bootstrap.Modal.getOrCreateInstance(el).hide();
+    });
+
+    $(document).on('click', '.editBtn', function () {
+        const p = findById($(this).data('id'));
+        if (!p) return;
+
+        // No household: nothing to choose from, edit this person directly
+        if (!p.household_id) { openEditForm(p.id); return; }
+
+        const $btn = $(this).prop('disabled', true);
+        const fromList = currentData.filter(x => String(x.household_id) === String(p.household_id));
+
+        $.ajax({
+            url: '../residents/household_members.php',
+            type: 'GET',
+            dataType: 'json',
+            data: { household_id: p.household_id, exclude: 0 }
+        }).done(function (members) {
+            members = Array.isArray(members) ? members : [];
+            // Fill in age / gender / relationship from the list when the endpoint leaves them out
+            members = members.map(m => Object.assign({}, findById(m.id) || {}, m));
+            if (!members.some(m => String(m.id) === String(p.id))) members.unshift(p);
+            showPicker(members);
+        }).fail(function () {
+            // Fall back to the members already loaded on the page
+            showPicker(fromList.length ? fromList : [p]);
+        }).always(function () {
+            $btn.prop('disabled', false);
+        });
+
+        function showPicker(members) {
+            // Only one person in the household: go straight to the form
+            if (members.length <= 1) { openEditForm(p.id); return; }
+            pmRender(members, p.id);
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('pickMemberModal')).show();
+        }
+    });
+
+    // Add (three-dot menu): new member in the selected resident's household
+    $(document).on('click', '.addMemberBtn', function () {
+        const p = findById($(this).data('id'));
+        if (!p) return;
+        openModal('viewModal', '#viewContent', '../residents/add.php'
+            + (p.household_id ? '?household_id=' + encodeURIComponent(p.household_id) : ''));
+    });
+
+    $(document).on('click', '.recordsBtn', function () {
+        openModal('receivedModal', '#receivedContent', '../assistance/received_records.php?id=' + $(this).data('id'));
+    });
+
+    $(document).on('click', '.membersBtn', function () {
+        const p = findById($(this).data('id'));
+        if (!p) return;
+        openModal('membersModal', '#membersContent',
+            '../residents/members_table.php?household_id=' + p.household_id);
+    });
+
+    /* ── Delete with Admin Password (with Household Head replacement) ── */
     $(document).on('click', '.deleteBtn', function () {
-        const id      = $(this).data('id');
-        const name    = $(this).data('name')    || '—';
-        const address = $(this).data('address') || '—';
-        const age     = $(this).data('age');
+        const p = findById($(this).data('id'));
+        if (!p) return;
 
-        const infoLine = [age ? 'Age: ' + age : '', address]
+        const id          = p.id;
+        const name        = buildName(p);
+        const address     = formatAddress(p);
+        const age         = (p.age > 0) ? p.age : (calculateAge(p.birthday) ?? '');
+        const householdId = p.household_id;
+
+        if (isHeadOf(p)) {
+            pickReplacementHead(householdId, id, name, address, age);
+        } else {
+            confirmDeletePerson(id, name, address, age, null);
+        }
+    });
+
+    function pickReplacementHead(householdId, headId, headName, address, age) {
+        $.ajax({
+            url: '../residents/household_members.php',
+            type: 'GET',
+            dataType: 'json',
+            data: { household_id: householdId, exclude: headId },
+            success: function (members) {
+                if (!members || !members.length) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'No Other Members',
+                        html: `<strong>${esc(headName)}</strong> is the only remaining member of this household.<br>Deleting them will leave the household with no Household Head.`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Delete Anyway',
+                        confirmButtonColor: '#dc3545',
+                        cancelButtonText: 'Cancel'
+                    }).then(function (result) {
+                        if (result.isConfirmed) {
+                            confirmDeletePerson(headId, headName, address, age, null);
+                        }
+                    });
+                    return;
+                }
+
+                const optionsHtml = members.map(function (m) {
+                    const mid = (m.middle_name ? ' ' + m.middle_name : '');
+                    const ext = (m.name_ext ? ' ' + m.name_ext : '');
+                    const label = `${m.last_name}, ${m.first_name}${mid}${ext} — ${m.relationship || '—'}`;
+                    return `<option value="${m.id}">${esc(label)}</option>`;
+                }).join('');
+
+                Swal.fire({
+                    title: 'Choose New Household Head',
+                    html: `
+                        <div class="text-start">
+                            <p class="mb-2 text-muted small">
+                                <strong>${esc(headName)}</strong> is the current Household Head.
+                                Select who will replace them before deleting.
+                            </p>
+                            <select id="newHeadSelect" class="form-select rounded-0">
+                                <option value="">— Select Replacement —</option>
+                                ${optionsHtml}
+                            </select>
+                        </div>
+                    `,
+                    showCancelButton: true,
+                    confirmButtonText: 'Continue',
+                    confirmButtonColor: '#2631fd',
+                    cancelButtonText: 'Cancel',
+                    focusConfirm: false,
+                    preConfirm: () => {
+                        const val = document.getElementById('newHeadSelect').value;
+                        if (!val) {
+                            Swal.showValidationMessage('Please select a replacement head.');
+                            return false;
+                        }
+                        return val;
+                    }
+                }).then(function (result) {
+                    if (!result.isConfirmed) return;
+                    confirmDeletePerson(headId, headName, address, age, result.value);
+                });
+            },
+            error: function () {
+                Swal.fire({ icon: 'error', title: 'Error', text: 'Could not load household members.' });
+            }
+        });
+    }
+
+    function confirmDeletePerson(id, name, address, age, newHeadId) {
+        const infoLine = [age ? 'Age: ' + esc(age) : '', esc(address)]
             .filter(Boolean).join(' &nbsp;·&nbsp; ');
 
         Swal.fire({
@@ -1243,6 +1212,7 @@ $(document).ready(function () {
                     <p class="mb-1 text-muted small">You are about to delete:</p>
                     <p class="fw-bold fs-6 mb-1">${esc(name)}</p>
                     <p class="text-muted small mb-3">${infoLine}</p>
+                    ${newHeadId ? '<div class="alert alert-info small py-2"><i class="bi bi-arrow-repeat me-1"></i> A new Household Head will be assigned upon deletion.</div>' : ''}
                     <div class="alert alert-warning small py-2">
                         <i class="bi bi-shield-lock-fill me-1"></i>
                         Enter admin password to continue.
@@ -1284,7 +1254,11 @@ $(document).ready(function () {
                     url: '../residents/delete_api.php',
                     type: 'POST',
                     dataType: 'json',
-                    data: { id: id, admin_password: password }
+                    data: {
+                        id: id,
+                        admin_password: password,
+                        new_head_id: newHeadId || ''
+                    }
                 }).then(res => {
                     if (!res.success) {
                         Swal.showValidationMessage(res.message || 'Invalid admin password.');
@@ -1303,328 +1277,117 @@ $(document).ready(function () {
             const res = result.value || {};
             if (!res.success) return;
 
-            // Remove from cached data and rebuild the list
-            clearSearchCache();   // saved search replies still hold the deleted person
             currentData = currentData.filter(p => p.id != id);
-            rebuildTable(currentData);
-
-            SpAlert.success('Deleted!', res.message || 'Resident deleted successfully.', 'circle');
-        });
-    });
-
-    /* ── Edit Photo / Birthday / ID Type / ID Number / Remarks ── */
-    $(document).on('click', '.editPhotoBtn', function () {
-        const id = $(this).data('id');
-        const p  = currentData.find(x => x.id == id);
-        if (!p) return;
-
-        $('#editPersonId').val(id);
-
-        // Birthday → YYYY-MM-DD for <input type="date">; blank if missing or invalid
-        let bday = '';
-        if (p.birthday && p.birthday !== '0000-00-00') {
-            const datePart = String(p.birthday).split(' ')[0].split('T')[0];
-            if (datePart.includes('-')) {
-                bday = datePart;
-            } else if (datePart.includes('/')) {
-                const [m, d, y] = datePart.split('/');
-                bday = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-            }
-        }
-
-        $('#editBirthday').val(bday);
-        $('#editIdType').val((p.id_type ?? '').toString().trim());
-        $('#editResId').val(((p.res_id || p.id_number) ?? '').toString().trim());
-        $('#editRemarks').val((p.remarks ?? '').toString().trim());
-
-        // Always load the latest remarks straight from the database
-        $.getJSON('../residents/get_remarks.php', { id: id }, function (res) {
-            if (res && res.success) $('#editRemarks').val(res.remarks || '');
-        });
-
-        // Photo preview: uploaded photo → voter photo → gender placeholder
-        showEditPreview(p);
-        $('#editPhotoFile').val('');
-        // Delete button only appears when an uploaded photo exists
-        $('#deletePhotoBtn').toggle(!!(p.profile_image || '').toString().trim());
-
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('editPhotoModal')).show();
-    });
-
-    // Live preview of newly selected file
-    $(document).on('change', '#editPhotoFile', function () {
-        const file = this.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = e => $('#editPhotoPreview').attr('src', e.target.result);
-        reader.readAsDataURL(file);
-    });
-
-    $('#saveEditPhotoBtn').on('click', function () {
-        if (!$('#editBirthday').val()) {
-            SpAlert.error('Birthday is required', 'Please pick a birthday before saving.', 'failed');
-            return;
-        }
-        const $btn = $(this).prop('disabled', true);
-        const formData = new FormData(document.getElementById('editPhotoForm'));
-
-        $.ajax({
-            url: '../residents/update_photo_birthday.php',
-            type: 'POST',
-            data: formData,
-            contentType: false,
-            processData: false,
-            dataType: 'json'
-        }).done(function (res) {
-            if (!res.success) {
-                SpAlert.error('Update failed', res.message || 'Please try again.', 'failed');
-                return;
-            }
-
-            // Update cached row data + re-render (selection is kept)
-            const idx = currentData.findIndex(x => x.id == res.data.id);
-            if (idx !== -1) {
-                currentData[idx].birthday      = res.data.birthday;
-                currentData[idx].profile_image = res.data.profile_image;
-                currentData[idx].age           = res.data.age;
-                currentData[idx].remarks       = res.data.remarks;
-                currentData[idx].id_type       = res.data.id_type;
-                currentData[idx].res_id        = res.data.res_id;
-            }
-            rebuildTable(currentData);
-
-            const modalEl = document.getElementById('editPhotoModal');
-            $(modalEl).one('hidden.bs.modal', function () {
-                SpAlert.success('Updated!', 'The record was saved successfully.', 'saved');
-            });
-            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
-        }).fail(function (xhr, status) {
-            // Real reason from the server when there is one
-            const msg = (xhr.responseJSON && xhr.responseJSON.message)
-                || (xhr.status === 0 ? 'Could not reach the server. Check your connection.' : '')
-                || ('Server returned an unexpected response (HTTP ' + xhr.status + ').');
-            console.error('Update failed:', status, xhr.status, xhr.responseText);
-            SpAlert.error(xhr.status === 0 ? 'Network error' : 'Update failed', msg, xhr.status === 0 ? 'network' : 'failed');
-        }).always(function () {
-            $btn.prop('disabled', false);
-        });
-    });
-
-    /* ── Delete uploaded photo ───────────────────────── */
-    $('#deletePhotoBtn').on('click', function () {
-        const id = $('#editPersonId').val();
-        const p  = currentData.find(x => x.id == id);
-        if (!id || !p) return;
-
-        SpAlert.warning('Delete this photo?', 'The uploaded photo will be permanently removed.', 'photo', {
-            showCancelButton: true,
-            confirmButtonText: 'Delete',
-            reverseButtons: true
-        }).then(function (result) {
-            if (!result.isConfirmed) return;
-
-            const $btn = $('#deletePhotoBtn').prop('disabled', true);
-
-            $.ajax({
-                url: '../residents/delete_photo.php',
-                type: 'POST',
-                dataType: 'json',
-                data: { person_id: id }
-            }).done(function (res) {
-                if (!res.ok) {
-                    SpAlert.error('Could not delete', res.msg || 'Please try again.', 'failed');
-                    return;
-                }
-
-                // Update cached data + re-render list
-                p.profile_image = '';
+            allResidents = (allResidents || []).filter(p => p.id != id);
+            countMembers(allResidents);
+            allMatches  = allMatches.filter(p => p.id != id);
+            if (newHeadId) {
+                // The head changed, so reload to get the correct relationships
+                loadResidents(true);
+            } else {
                 rebuildTable(currentData);
+            }
 
-                // Update preview: voter photo if there is one, otherwise placeholder
-                showEditPreview(p);
-                $('#editPhotoFile').val('');
-                $btn.hide();
-
-                SpAlert.success('Photo deleted', '', 'square', { timer: 1300, showConfirmButton: false });
-            }).fail(function (xhr) {
-                SpAlert.error('Request failed',
-                    (xhr.responseJSON && xhr.responseJSON.msg) || 'Network error. Please try again.', 'network');
-            }).always(function () {
-                $btn.prop('disabled', false);
+            Swal.fire({
+                icon: 'success',
+                title: 'Deleted!',
+                text: res.message || 'Resident deleted successfully.',
+                confirmButtonColor: '#198754'
             });
         });
-    });
-
-    /* ── QR / ID Form ────────────────────────────────────
-       Button → list to pick from: QR Codes or ID Form (encoder/admin).
-       Viewers have no form, so they go straight to the QR codes.       */
-    const qrCache   = {};
-    const qrScratch = document.createElement('div');
-    function qrDataUrl(text, size) {
-        size = size || 240;
-        const key = String(text);
-        if (qrCache[key]) return qrCache[key];
-        if (typeof QRCode === 'undefined') return null;
-        try {
-            qrScratch.innerHTML = '';
-            new QRCode(qrScratch, { text: key, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
-            const canvas = qrScratch.querySelector('canvas');
-            const url = canvas ? canvas.toDataURL('image/png') : null;
-            if (url) qrCache[key] = url;
-            return url;
-        } catch (e) {
-            console.error('QR error:', e);
-            return null;
-        }
     }
 
-    const idNumberOf = p => String((p.res_id || p.id_number) ?? '').trim();
-    const idTypeOf   = p => String(p.id_type ?? '').trim();
-
-    function popupHead(title) {
-        return '<div class="idform-heading">' + esc(title) + '</div>' +
-               '<button type="button" class="idform-close-x" aria-label="Close"><i class="bi bi-x-lg"></i></button>';
-    }
-    function bindClose() {
-        const x = document.querySelector('.idform-close-x');
-        if (x) x.addEventListener('click', () => Swal.close());
-    }
-
-    // Step 1: pick QR Codes or ID Form
-    function showQrChooser(p) {
-        const has = idNumberOf(p) !== '' || idTypeOf(p) !== '';
-        Swal.fire({
-            customClass: { popup: 'idform-popup' },
-            title: '',
-            html: popupHead(buildName(p)) +
-                '<div class="pick-list">' +
-                    '<button type="button" class="pick-item" data-pick="qr">' +
-                        '<i class="bi bi-qr-code lead-ic"></i>' +
-                        '<span>QR Codes<small>ID QR and Person QR</small></span>' +
-                    '</button>' +
-                    '<button type="button" class="pick-item" data-pick="form">' +
-                        '<i class="bi bi-person-vcard lead-ic"></i>' +
-                        '<span>' + (has ? 'Edit ID' : 'Add ID') + '<small>ID type and ID number</small></span>' +
-                    '</button>' +
-                '</div>',
-            showConfirmButton: false,
-            showCancelButton: false,
-            didOpen: function () {
-                bindClose();
-                document.querySelectorAll('.pick-item').forEach(function (b) {
-                    b.addEventListener('click', function () {
-                        if (b.dataset.pick === 'qr') showQrCodes(p);
-                        else showIdForm(p);
-                    });
-                });
-            }
-        });
-    }
-
-    // QR Codes: ID QR (if there is an ID number) + Person QR
-    function showQrCodes(p) {
-        const res   = idNumberOf(p);
-        const type  = idTypeOf(p) || 'ID';
-        const idUrl = res ? qrDataUrl(res) : null;
-        const pUrl  = qrDataUrl(p.id);
-        const fail  = '<div class="qr-empty">Failed to generate the QR code.</div>';
-
-        const html =
-            '<div class="qr-pop-grid">' +
-                '<div class="qr-pop-item">' +
-                    '<div class="qr-label">' + esc(res ? type + ' QR' : 'ID QR') + '</div>' +
-                    (res ? (idUrl ? '<img src="' + idUrl + '" alt="ID QR">' : fail) +
-                           '<div class="qr-value">' + esc(res) + '</div>'
-                         : '<div class="qr-empty">No ID number yet.</div>') +
-                '</div>' +
-                '<div class="qr-pop-item">' +
-                    '<div class="qr-label">Person QR</div>' +
-                    (pUrl ? '<img src="' + pUrl + '" alt="Person QR">' : fail) +
-                    '<div class="qr-value">' + esc(p.id) + '</div>' +
-                '</div>' +
-            '</div>';
-
-        Swal.fire({
-            customClass: { popup: 'idform-popup qr-popup' },
-            title: '',
-            html: popupHead(buildName(p)) + html,
-            showConfirmButton: false,
-            showCancelButton: false,
-            didOpen: bindClose
-        });
-    }
-
-    // ID Form: same Add / Edit ID form as the QR page
-    function showIdForm(p) {
-        if (!canEdit) return;
-        const currentVal  = idNumberOf(p);
-        const currentType = idTypeOf(p);
-        const isEdit      = (currentVal !== '' || currentType !== '');
-
-        Swal.fire({
-            customClass: { popup: 'idform-popup' },
-            title: '',
-            html: popupHead(isEdit ? 'Edit ID' : 'Add ID') +
-                '<div class="idform-body">' +
-                    '<label class="idform-field-label">ID Type</label>' +
-                    '<input id="swalIdType" class="idform-field-input" placeholder="e.g. National ID, Voter\'s ID, PhilHealth" value="' + esc(currentType) + '">' +
-                    '<label class="idform-field-label">ID Number</label>' +
-                    '<input id="swalIdValue" class="idform-field-input" placeholder="Enter ID number" value="' + esc(currentVal) + '">' +
-                    '<div class="idform-save-wrap">' +
-                        '<button type="button" id="idformSave" class="idform-save-btn">Save</button>' +
-                    '</div>' +
-                '</div>',
-            showConfirmButton: false,
-            showCancelButton: false,
-            focusConfirm: false,
-            didOpen: function () {
-                bindClose();
-                const saveButton = document.getElementById('idformSave');
-                if (!saveButton) return;
-
-                saveButton.addEventListener('click', function () {
-                    const idType  = document.getElementById('swalIdType').value.trim();
-                    const idValue = document.getElementById('swalIdValue').value.trim();
-
-                    if (!isEdit) {
-                        if (!idType)  { Swal.showValidationMessage('ID Type cannot be empty.'); return; }
-                        if (!idValue) { Swal.showValidationMessage('ID Number cannot be empty.'); return; }
-                    }
-
-                    saveButton.disabled = true;
-                    $.ajax({
-                        url: '/backend/residents/id_save.php',
-                        type: 'POST',
-                        dataType: 'json',
-                        data: { id: p.id, res_id: idValue, id_type: idType }
-                    }).done(function (res) {
-                        if (!res || !res.success) {
-                            Swal.showValidationMessage((res && res.message) || 'Failed to save the ID.');
-                            return;
-                        }
-                        // Update the row's data, then re-render (selection is kept)
-                        p.id_type = idType;
-                        p.res_id  = idValue;
-                        if ('id_number' in p) p.id_number = idValue;
-                        clearSearchCache();   // saved search replies still hold the old ID
-                        rebuildTable(currentData);
-                        Swal.close();
-                    }).fail(function () {
-                        Swal.showValidationMessage('Network error while saving the ID.');
-                    }).always(function () {
-                        saveButton.disabled = false;
-                    });
-                });
-            }
-        });
-    }
-
-    $(document).on('click', '.qrBtn', function () {
-        const id = $(this).data('id');
-        const p  = currentData.find(x => String(x.id) === String(id));
+    /* ── Delete Entire Household with Admin Password ─────────── */
+    $(document).on('click', '.deleteHouseholdBtn', function () {
+        const p = findById($(this).data('id'));
         if (!p) return;
-        if (canEdit) showQrChooser(p);
-        else showQrCodes(p);
+
+        const householdId = p.household_id;
+        const headName    = buildName(p);
+        const address     = formatAddress(p);
+
+        Swal.fire({
+            title: 'Delete Entire Household?',
+            html: `
+                <div class="text-start">
+                    <p class="mb-1 text-muted small">You are about to permanently delete
+                    <strong>ALL members</strong> of this household:</p>
+                    <p class="fw-bold fs-6 mb-1">${esc(headName)}'s Household</p>
+                    <p class="text-muted small mb-3">${esc(address)}</p>
+                    <div class="alert alert-danger small py-2">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        This deletes every resident under this household and cannot be undone.
+                    </div>
+                    <div class="mt-3">
+                        <input type="password" id="adminPasswordHH"
+                            class="form-control rounded-0"
+                            placeholder="Enter admin password"
+                            autocomplete="off"
+                            style="width:100%; margin:0;">
+                    </div>
+                </div>
+            `,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: '<i class="bi bi-house-x me-1"></i> Delete Household',
+            cancelButtonText: '<i class="bi bi-x-lg me-1"></i> Cancel',
+            focusConfirm: false,
+            customClass: {
+                popup: 'rounded-0',
+                confirmButton: 'btn btn-danger px-4',
+                cancelButton: 'btn btn-secondary px-4 ms-2'
+            },
+            buttonsStyling: false,
+            showLoaderOnConfirm: true,
+            didOpen: () => {
+                $('.swal2-html-container').css({ 'text-align': 'left', 'margin': '0' });
+                $('#adminPasswordHH').focus();
+            },
+            preConfirm: () => {
+                const password = $('#adminPasswordHH').val().trim();
+                if (!password) {
+                    Swal.showValidationMessage('Admin password is required.');
+                    return false;
+                }
+                return $.ajax({
+                    url: '../residents/delete_household_api.php',
+                    type: 'POST',
+                    dataType: 'json',
+                    data: { household_id: householdId, admin_password: password }
+                }).then(res => {
+                    if (!res.success) {
+                        Swal.showValidationMessage(res.message || 'Invalid admin password.');
+                        return false;
+                    }
+                    return res;
+                }).catch(xhr => {
+                    Swal.showValidationMessage(
+                        xhr.responseJSON?.message || 'Network error. Please try again.'
+                    );
+                });
+            },
+            allowOutsideClick: () => !Swal.isLoading()
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            const res = result.value || {};
+            if (!res.success) return;
+
+            // Remove every resident of this household from the cached list
+            currentData = currentData.filter(x => x.household_id != householdId);
+            allResidents = (allResidents || []).filter(x => x.household_id != householdId);
+            countMembers(allResidents);
+            allMatches  = allMatches.filter(x => x.household_id != householdId);
+            rebuildTable(currentData);
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Household Deleted!',
+                text: res.message || `${res.deleted_count ?? ''} resident(s) removed.`,
+                confirmButtonColor: '#198754'
+            });
+        });
     });
 
     /* ── Reset (back to Municipality = All, Barangay = All, empty search) ── */
@@ -1636,22 +1399,12 @@ $(document).ready(function () {
 
     $('#resetBtn').on('click', resetFilters);
 
-    /* ── Init ────────────────────────────────────────── */
-    triggerSearch();       // first load (doesn't wait for the municipality file)
-    loadBenefitCounts();
-});
+    // After Add / Edit / Members windows close, something may have changed: fetch again quietly
+    $(document).on('hidden.bs.modal', '#viewModal, #membersModal', function () { loadResidents(true); });
 
-function buildRemarksBadge(p) {
-    const remarks = (p.remarks ?? '').trim();
-    if (!remarks) return '';
-    const safeRemarks = remarks.replace(/"/g, '&quot;');
-    return `<i class="bi bi-chat-square-text-fill text-secondary ms-1 remarks-icon"
-                data-bs-toggle="tooltip"
-                data-bs-placement="top"
-                data-bs-custom-class="remarks-tooltip"
-                title="${safeRemarks}"
-                style="cursor:help;"></i>`;
-}
+    loadResidents();   // first load (doesn't wait for the municipality file)
+});
 </script>
+
 </body>
 </html>
