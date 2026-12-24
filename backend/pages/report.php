@@ -348,8 +348,6 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
 
     <!-- ===== TOP: filters (same look as the Household page) ===== -->
     <section class="rp-filters">
-        <h3>Find Residents</h3>
-        <p>Choose a municipality and barangay to print or export.</p>
 
         <div class="filter-row">
             <div class="f-g">
