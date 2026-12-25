@@ -217,6 +217,21 @@ a { color:var(--blue); }
 #pmBody .pm-check { width:1.2rem; height:1.2rem; cursor:pointer; margin:0; }
 .pm-you { font-size:.7rem; font-weight:700; color:var(--blue); margin-left:6px; letter-spacing:.03em; }
 
+/* Assistance Records + Members / Set Head: same border and flat close button.
+   Their HTML comes from received_records.php and members_table.php, so it is styled from here. */
+:is(#receivedModal, #membersModal) .modal-content { border:1px solid #dcdcde; }
+:is(#receivedModal, #membersModal) .modal-header { padding:0 0 0 1rem !important; min-height:52px; align-items:stretch !important; border-bottom:1px solid #dcdcde; }
+:is(#receivedModal, #membersModal) .modal-header > :not(.btn-close) { align-self:center; margin-top:10px; margin-bottom:10px; }
+:is(#receivedModal, #membersModal) .modal-header .btn-close {
+    flex:none; box-sizing:border-box; width:52px; height:auto; min-height:51px; margin:0 0 0 auto !important; padding:0 !important;
+    background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%231e1e1e'%3E%3Cpath d='M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z'/%3E%3C/svg%3E") center / 1rem no-repeat;
+    border:0; border-radius:0; border-top-right-radius:var(--bs-modal-inner-border-radius, 0); box-shadow:none; opacity:1;
+    transition:background-color .12s;
+}
+:is(#receivedModal, #membersModal) .modal-header .btn-close:is(:hover, :focus-visible) {
+    background-color:#f11616; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23fff'%3E%3Cpath d='M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z'/%3E%3C/svg%3E"); filter:none; outline:none;
+}
+
 /* While the MCL loader is showing, the modal box is see-through (logo sits on the dark backdrop) */
 #viewModal .modal-content:has(.mcl-loader),
 #receivedModal .modal-content:has(.mcl-loader),
