@@ -564,7 +564,7 @@ $courseList     = getListOptions('course');
 
 /* ── Side menu + sections ── */
 .ap-layout { display:grid; grid-template-columns:250px minmax(0,1fr); --cell:40px; --cell-line:#cfd3da; }
-.ap-menu { display:flex; flex-direction:column; gap:6px; padding:1rem; background:#fff; border-right:1px solid var(--line); }
+.ap-menu { display:flex; flex-direction:column; gap:1rem; padding:1rem; background:#fff; border-right:1px solid var(--line); }
 
 /* Section button: white with grey border, blue outline on hover, solid blue when active */
 .ap-bar { display:block; width:100%; margin:0; padding:.65rem .85rem; background:#fff; color:var(--ink); border:1px solid var(--cell-line); border-radius:0; font-size:.95rem; font-weight:600; line-height:1.4; text-align:left; cursor:pointer; transition:border-color .15s, background-color .15s, color .15s; }
@@ -658,7 +658,7 @@ $courseList     = getListOptions('course');
 /* Narrow window: the menu moves to the top */
 @container apbody (max-width:719px) {
     .ap-layout { grid-template-columns:minmax(0,1fr); }
-    .ap-menu { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:.75rem; border-right:0; border-bottom:1px solid var(--line); }
+    .ap-menu { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; padding:.75rem; border-right:0; border-bottom:1px solid var(--line); }
     .ap-bar { padding:.5rem; font-size:.85rem; line-height:1.3; text-align:center; }
     .ap-bar small { display:none; }
     .ap-sheet { padding:1rem .75rem; }
