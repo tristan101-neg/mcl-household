@@ -518,7 +518,7 @@ $courseList     = getListOptions('course');
 
 <style>
 /* ===== Add / Edit person: form sheet =====
-   Light blue section bars, bordered cells with the label inside. Scoped to this form only. */
+   Red section bars, bordered cells with the label inside. Scoped to this form only. */
 .ap-header, .ap-body, .ap-footer, #headPickerModal, #remarksModal, .cb-menu {
     --ink:#212529; --muted:#6c757d; --line:#dee2e6;
     --head-bg:#cfe2ff; --head-ink:#000; --head-line:#a6b5cc;
@@ -564,7 +564,7 @@ $courseList     = getListOptions('course');
 
 /* ── Sheet: section bars + bordered cells ── */
 .ap-sheet { container-type:inline-size; --cell:60px; --cell-line:#cfd3da; }
-.ap-bar { padding:.5rem .75rem; background:var(--head-bg); color:var(--ink); border:1px solid var(--head-line); font-size:.9rem; font-weight:600; line-height:1.4; }
+.ap-bar { padding:.5rem .75rem; background:var(--red); color:#fff; border:1px solid var(--red); font-size:.9rem; font-weight:600; line-height:1.4; }
 .ap-bar:not(:first-child) { border-top:0; }
 .ap-cells { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); border-left:1px solid var(--cell-line); }
 .ap-f { position:relative; min-width:0; min-height:var(--cell); background:#fff; border-right:1px solid var(--cell-line); border-bottom:1px solid var(--cell-line); }
@@ -744,7 +744,7 @@ $courseList     = getListOptions('course');
             </span>
         </div>
 
-        <!-- Form sheet: light blue section bars, label inside each bordered cell -->
+        <!-- Form sheet: red section bars, label inside each bordered cell -->
         <div class="ap-sheet">
 
             <div class="ap-bar">Personal info</div>
