@@ -198,9 +198,19 @@ a { color:var(--blue); }
 
 /* ===== Choose member to edit (same look as the Household Members window) ===== */
 /* Choose-member window: same look as Household Members (members_table.php) */
-#pickMemberModal .modal-content { border-radius:0; }
+#pickMemberModal .modal-content { border:1px solid #dcdcde; border-radius:0; }
 #pickMemberModal .modal-header, #pickMemberModal .modal-body, #pickMemberModal .modal-footer { background:#fff; }
-#pickMemberModal .modal-title { font-size:1.25rem; font-weight:500; }
+#pickMemberModal .modal-header { padding:0 0 0 1rem; min-height:52px; align-items:stretch; border-bottom:1px solid #dcdcde; }
+#pickMemberModal .modal-title { font-size:1.25rem; font-weight:500; align-self:center; padding:10px 12px 10px 0; }
+/* Flat close button: fills the right corner, red on hover (same as view.php and add.php) */
+#pickMemberModal .vm-close {
+    flex:none; width:52px; min-height:51px; margin:0 0 0 auto; padding:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:1rem; line-height:1; color:#1e1e1e;
+    background:transparent; border:0; border-radius:0; cursor:pointer;
+    transition:background .12s, color .12s;
+}
+#pickMemberModal .vm-close:hover, #pickMemberModal .vm-close:focus-visible { background:#f11616; color:#fff; outline:none; }
 #pickMemberModal .table-responsive { max-height:55vh; overflow-y:auto; }
 #pickMemberModal thead th { position:sticky; top:0; z-index:1; }
 #pmBody tr[data-id] { cursor:pointer; }
@@ -413,7 +423,7 @@ a { color:var(--blue); }
         <div class="modal-content rounded-0">
             <div class="modal-header">
                 <h5 class="modal-title">Household Members</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="vm-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
             </div>
             <div class="modal-body">
                 <p class="text-muted small mb-2">Tick one member to edit.</p>
