@@ -176,11 +176,11 @@ a { color:var(--blue); }
 .act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:2px; background:transparent; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }   /* border only on hover or while the menu is open */
 .act-dots:disabled { opacity:.35; cursor:default; }
-.act-list { position:absolute; top:calc(100% + 9px); right:0; z-index:20; min-width:170px; background:#fff; border:1px solid var(--line); border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
+/* Double border: light outer line, small gap, dark inner line (same as the photo in view.php) */
+.act-list { position:absolute; top:calc(100% + 9px); right:0; z-index:20; min-width:182px; padding:5px; background:#fff; border:1px solid var(--line); outline:1px solid #3b3535; outline-offset:-6px; border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
 /* Arrow pointing up at the three dots (like the navbar popups), same white and border as the menu */
-.act-list::before { content:""; position:absolute; top:-6px; right:11px; width:12px; height:12px; box-sizing:border-box; background:#fff; border:solid var(--line); border-width:1px 0 0 1px; transform:rotate(45deg); clip-path:polygon(0 0, 100% 0, 0 100%); pointer-events:none; transition:background .12s; }
-.act-list:has(.act-item:first-child:is(:hover, :focus-visible))::before { background:#f6f7ff; }
+.act-list::before { content:""; position:absolute; top:-6px; right:11px; width:12px; height:12px; box-sizing:border-box; background:#fff; border:solid var(--line); border-width:1px 0 0 1px; transform:rotate(45deg); clip-path:polygon(0 0, 100% 0, 0 100%); pointer-events:none; }
 .act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
 .act-item:last-child { border-bottom:0; }
 .act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
