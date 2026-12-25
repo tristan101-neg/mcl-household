@@ -518,7 +518,7 @@ $courseList     = getListOptions('course');
 
 <style>
 /* ===== Add / Edit person: form sheet =====
-   Red section bars, bordered cells with the label inside. Scoped to this form only. */
+   Side menu on the left, one section shown at a time. Scoped to this form only. */
 .ap-header, .ap-body, .ap-footer, #headPickerModal, #remarksModal, .cb-menu {
     --ink:#212529; --muted:#6c757d; --line:#dee2e6;
     --head-bg:#cfe2ff; --head-ink:#000; --head-line:#a6b5cc;
@@ -534,7 +534,7 @@ $courseList     = getListOptions('course');
 .ap-header .modal-title { margin:0; font-size:1.15rem; font-weight:600; line-height:1.5; color:var(--ink); }
 .ap-header .rel-badge { font-size:.75rem; font-weight:700; line-height:1; color:var(--head-ink); background:var(--head-bg); border:1px solid var(--head-line); border-radius:0; padding:.35em .6em; text-transform:uppercase; }
 
-.ap-body { background:#fff; overflow-y:auto; max-height:calc(85vh - 130px); padding:1rem; }
+.ap-body { background:#fff; overflow-y:auto; max-height:calc(85vh - 130px); padding:0; container:apbody / inline-size; }
 .ap-footer { background:#fff; padding:.75rem; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; border-top:1px solid var(--line); }
 .ap-footer .foot-notes { margin-right:auto; display:flex; flex-direction:column; gap:2px; }
 .ap-footer .foot-note { font-size:.82rem; color:var(--muted); }
@@ -552,50 +552,60 @@ $courseList     = getListOptions('course');
 
 /* Banners */
 .addr-locked-banner { display:flex; align-items:center; gap:8px; margin:0 0 .5rem; padding:.5rem .75rem; border:1px solid var(--line); background:var(--hover); font-size:.875rem; color:var(--muted); }
-.spouse-promote-badge { display:none; align-items:center; gap:8px; margin:0 0 .5rem; padding:.5rem .75rem; background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--warn-ink); font-size:.875rem; }
+.spouse-promote-badge { display:none; align-items:center; gap:8px; margin:1rem 1rem 0; padding:.5rem .75rem; background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--warn-ink); font-size:.875rem; }
 .spouse-promote-badge i { color:#997404; }
 
 /* Locked address fields: Bootstrap disabled grey */
-.addr-field-locked, .addr-field-locked .form-control, .addr-field-locked .form-select { background-color:var(--locked) !important; }
+.addr-field-locked .form-control, .addr-field-locked .form-select { background-color:var(--locked) !important; }
 .addr-field-locked .form-control, .addr-field-locked .form-select { color:var(--muted) !important; cursor:not-allowed !important; pointer-events:none; }
 .addr-field-locked, .addr-wrap-locked { position:relative; }
 .addr-field-locked::after, .addr-wrap-locked::after { content:''; position:absolute; inset:0; cursor:not-allowed; z-index:5; }
 .addr-js-locked { background-color:var(--locked) !important; color:var(--muted) !important; cursor:not-allowed !important; pointer-events:none !important; }
 
-/* ── Sheet: section bars + bordered cells ── */
-.ap-sheet { container-type:inline-size; --cell:60px; --cell-line:#cfd3da; }
-.ap-bar { padding:.5rem .75rem; background:var(--red); color:#fff; border:1px solid var(--red); font-size:.9rem; font-weight:600; line-height:1.4; }
-.ap-bar:not(:first-child) { border-top:0; }
-.ap-cells { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); border-left:1px solid var(--cell-line); }
-.ap-f { position:relative; min-width:0; min-height:var(--cell); background:#fff; border-right:1px solid var(--cell-line); border-bottom:1px solid var(--cell-line); }
-.ap-label { position:absolute; top:7px; left:12px; right:8px; z-index:6; margin:0; font-size:.75rem; line-height:1.35; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+/* ── Side menu + sections ── */
+.ap-layout { display:grid; grid-template-columns:250px minmax(0,1fr); --cell:40px; --cell-line:#cfd3da; }
+.ap-menu { display:flex; flex-direction:column; gap:6px; padding:1rem; background:#fff; border-right:1px solid var(--line); }
 
-/* The field fills its whole cell, so clicking anywhere in the cell works */
+/* Section button: white, blue outline on hover, solid blue when active */
+.ap-bar { display:block; width:100%; margin:0; padding:.65rem .85rem; background:#fff; color:var(--ink); border:1px solid transparent; border-radius:0; font-size:.95rem; font-weight:600; line-height:1.4; text-align:left; cursor:pointer; transition:border-color .15s, background-color .15s, color .15s; }
+.ap-bar small { display:block; font-size:.8rem; font-weight:400; color:var(--muted); }
+.ap-bar:hover { border-color:var(--blue); color:var(--blue); }
+.ap-bar.active { background:var(--blue); border-color:var(--blue); color:#fff; }
+.ap-bar.active small { color:#fff; }
+#mainForm .ap-bar:focus-visible { outline:2px solid var(--blue) !important; outline-offset:2px; }
+
+/* All sections share one grid cell, so the window keeps its height when switching */
+.ap-sheet { display:grid; min-width:0; padding:1.25rem 1.5rem 1.5rem; background:#fff; }
+.ap-pane { grid-area:1 / 1; min-width:0; visibility:hidden; container-type:inline-size; }
+.ap-pane.active { visibility:visible; }
+.ap-title { margin:0 0 1rem; font-size:1.1rem; font-weight:600; line-height:1.4; color:var(--ink); }
+.ap-cells { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:14px; }
+.ap-f { position:relative; min-width:0; }
+.ap-label { display:block; margin:0 0 4px; font-size:.82rem; line-height:1.4; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
 .ap-f .form-control, .ap-f .form-select {
-    width:100%; height:var(--cell); margin:0; padding:22px 12px 4px;
+    width:100%; height:var(--cell); margin:0; padding:0 12px;
     font-size:.9rem; font-weight:500; line-height:1.5; color:var(--ink);
-    border:1px solid transparent; border-radius:0; background-color:transparent; box-shadow:none;
-    transition:border-color .15s, background-color .15s;
+    border:1px solid var(--cell-line); border-radius:0; background-color:#fff; box-shadow:none;
+    transition:border-color .15s;
 }
-.ap-f .form-select { padding-right:2rem; background-position:right .75rem bottom 13px; text-overflow:ellipsis; }
-.ap-f .form-select:disabled { color:var(--muted); }
-.ap-f .form-control:hover, .ap-f .form-select:hover:not(:disabled) { background-color:var(--hover); }
-.ap-f .form-control:focus, .ap-f .form-select:focus { border-color:var(--focus); background-color:#fff; }
-.ap-f .form-control::placeholder { color:#8a9097; font-weight:400; opacity:1; text-transform:none; }
+.ap-f .form-select { padding-right:2rem; background-position:right .75rem center; text-overflow:ellipsis; }
+.ap-f .form-select:disabled { color:var(--muted); background-color:var(--locked); }
+.ap-f .form-control:hover, .ap-f .form-select:hover:not(:disabled) { border-color:#8a9097; }
+.ap-f .form-control:focus, .ap-f .form-select:focus { border-color:var(--focus); }
+.ap-f .form-control::placeholder { color:#6c757d; font-weight:400; opacity:1; text-transform:none; }
 
-/* Cell widths, out of 12 */
-.ap-ln, .ap-rl, .ap-ct, .ap-br, .ap-st { grid-column:span 4; }
-.ap-fn, .ap-mn, .ap-rg, .ap-ed, .ap-cs, .ap-oc, .ap-cp { grid-column:span 3; }
-.ap-ex, .ap-sx, .ap-ms, .ap-bd, .ap-ls { grid-column:span 2; }
-.ap-ag { grid-column:span 1; }
-.ap-hh { grid-column:span 8; }
+/* Field widths, out of 12 */
+.ap-ln, .ap-fn, .ap-rg, .ap-ed, .ap-cs, .ap-oc, .ap-cp { grid-column:span 6; }
+.ap-mn, .ap-hh { grid-column:span 8; }
+.ap-ex, .ap-sx, .ap-ms, .ap-ls, .ap-bd, .ap-rl, .ap-ct, .ap-br, .ap-st { grid-column:span 4; }
+.ap-ag { grid-column:span 2; }
 .ap-rm { grid-column:span 12; }
 
 /* Household head: picker button + picked head card */
-#openHeadPickerBtn { width:100%; height:var(--cell); margin:0; padding:22px 12px 4px; border:0; border-radius:0; background:transparent; color:var(--blue); font-size:.9rem; font-weight:600; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background .15s; }
-#openHeadPickerBtn:hover { background:#f6f7ff; }
-#openHeadPickerBtn:focus-visible { background:#f6f7ff; }
-#confirmed-head-card { display:none; align-items:center; gap:10px; min-height:var(--cell); padding:25px 12px 5px; }
+#openHeadPickerBtn { width:100%; height:var(--cell); margin:0; padding:0 12px; border:1px solid var(--cell-line); border-radius:0; background:#fff; color:var(--blue); font-size:.9rem; font-weight:600; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:border-color .15s; }
+#openHeadPickerBtn:hover, #openHeadPickerBtn:focus-visible { border-color:var(--blue); }
+#confirmed-head-card { display:none; align-items:center; gap:10px; min-height:var(--cell); padding:4px 12px 4px 6px; border:1px solid var(--cell-line); background:#fff; }
 #confirmed-head-card .ch-avatar { width:28px; height:28px; flex:none; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; background:#fff; }
 #confirmed-head-card .ch-info { flex:1; min-width:0; display:flex; align-items:baseline; gap:10px; line-height:1.3; }
 #confirmed-head-card .ch-name { flex:0 1 auto; min-width:0; font-size:.9rem; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -604,13 +614,13 @@ $courseList     = getListOptions('course');
 #confirmed-head-card .ch-clear:hover { text-decoration:underline; }
 
 /* Remarks field (button that opens the editor) */
-#remarksBtn { height:auto; min-height:86px; display:flex; align-items:flex-start; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; vertical-align:top; padding-top:25px; padding-bottom:8px; cursor:pointer; }
+#remarksBtn { height:auto; min-height:86px; display:flex; align-items:flex-start; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; vertical-align:top; padding-top:9px; padding-bottom:9px; cursor:pointer; }
 #remarksBtn[data-value=""]::before { content:"Optional remarks…"; color:#8a9097; font-weight:400; text-transform:none; }
 
 /* Combobox (Occupation / Course) */
 .cb-wrap { position:relative; }
 .cb-wrap .form-control { padding-right:40px !important; }
-.cb-toggle { position:absolute; right:0; top:0; height:100%; width:40px; padding-top:18px; border:0; background:transparent; color:#343a40; font-size:.8rem; -webkit-text-stroke:.6px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:color .15s, background .15s; }
+.cb-toggle { position:absolute; right:0; top:0; height:100%; width:40px; padding:0; border:0; background:transparent; color:#343a40; font-size:.8rem; -webkit-text-stroke:.6px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:color .15s, background .15s; }
 .cb-toggle:hover { color:var(--blue); }
 .cb-menu { position:fixed; z-index:2000; display:none; background:#fff; border:1px solid var(--line); box-shadow:0 .5rem 1rem rgba(0,0,0,.15); overflow-y:auto; }
 .cb-item { padding:.45rem .75rem; font-size:.9rem; color:var(--ink); cursor:pointer; border-bottom:1px solid var(--line); }
@@ -645,20 +655,23 @@ $courseList     = getListOptions('course');
     #viewModal .modal-dialog { width:90% !important; max-width:90% !important; margin-left:auto !important; margin-right:auto !important; }
 }
 
-/* The sheet follows its own width, not the screen's, so it always fits the window */
-@container (max-width:899px) {
-    .ap-ln, .ap-fn, .ap-ed, .ap-cs, .ap-oc, .ap-cp { grid-column:span 6; }
-    .ap-mn { grid-column:span 8; }
-    .ap-ex, .ap-sx, .ap-ms, .ap-bd, .ap-ag, .ap-ls, .ap-rg { grid-column:span 4; }
-    .ap-rl { grid-column:span 4; }
-    .ap-hh { grid-column:span 8; }
+/* Narrow window: the menu moves to the top */
+@container apbody (max-width:719px) {
+    .ap-layout { grid-template-columns:minmax(0,1fr); }
+    .ap-menu { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:.75rem; border-right:0; border-bottom:1px solid var(--line); }
+    .ap-bar { padding:.5rem; font-size:.85rem; line-height:1.3; text-align:center; }
+    .ap-bar small { display:none; }
+    .ap-sheet { padding:1rem .75rem; }
+    .ap-pane { display:none; }
+    .ap-pane.active { display:block; }
 }
-@container (max-width:559px) {
-    .ap-ln, .ap-fn, .ap-rl, .ap-hh, .ap-st, .ap-ed, .ap-cs { grid-column:span 12; }
-    .ap-sx, .ap-ms, .ap-ls, .ap-rg, .ap-ct, .ap-br, .ap-oc, .ap-cp { grid-column:span 6; }
-    .ap-bd { grid-column:span 7; }
-    .ap-ag { grid-column:span 5; }
-    #confirmed-head-card .ch-avatar { width:36px; height:36px; }
+/* Fields follow the width of their section */
+@container (max-width:519px) {
+    .ap-ln, .ap-fn, .ap-rl, .ap-hh, .ap-st, .ap-ed, .ap-cs, .ap-rg { grid-column:span 12; }
+    .ap-sx, .ap-ms, .ap-ls, .ap-ct, .ap-br, .ap-oc, .ap-cp { grid-column:span 6; }
+    .ap-ls { grid-column:span 12; }
+    .ap-bd { grid-column:span 8; }
+    .ap-ag { grid-column:span 4; }
     #confirmed-head-card .ch-info { flex-direction:column; align-items:stretch; gap:0; }
 }
 
@@ -669,7 +682,6 @@ $courseList     = getListOptions('course');
 
 /* ── PHONE (<576px) ── */
 @media (max-width:575px) {
-    .ap-body { padding:.75rem; }
     .ap-header { padding:.75rem; }
     .ap-footer .foot-notes { width:100%; }
     .ap-footer .btn { flex:1 1 auto; padding-left:.75rem; padding-right:.75rem; white-space:nowrap; }
@@ -744,10 +756,17 @@ $courseList     = getListOptions('course');
             </span>
         </div>
 
-        <!-- Form sheet: red section bars, label inside each bordered cell -->
+        <!-- Side menu + one section at a time -->
+        <div class="ap-layout">
+        <nav class="ap-menu" aria-label="Form sections">
+            <button type="button" class="ap-bar active" data-pane="panePersonalInfo" aria-current="true">Personal info<small>Name, gender, birthday</small></button>
+            <button type="button" class="ap-bar" data-pane="paneHousehold">Household and address<small>Head, city, barangay</small></button>
+            <button type="button" class="ap-bar" data-pane="paneAdditional">Additional info<small>Education, work, remarks</small></button>
+        </nav>
         <div class="ap-sheet">
 
-            <div class="ap-bar">Personal info</div>
+            <section class="ap-pane active" id="panePersonalInfo">
+            <h6 class="ap-title">Personal info</h6>
             <div class="ap-cells">
                 <div class="ap-f ap-ln">
                     <label class="ap-label" for="ap_ln">Last name <span class="req">*</span></label>
@@ -786,14 +805,6 @@ $courseList     = getListOptions('course');
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="ap-f ap-bd">
-                    <label class="ap-label" for="birthday">Birthday</label>
-                    <input type="date" name="birthday" id="birthday" class="form-control form-control-sm" value="<?= $bd ?>" max="<?= date('Y-m-d') ?>">
-                </div>
-                <div class="ap-f ap-ag">
-                    <label class="ap-label" for="age">Age</label>
-                    <input type="number" name="age" id="age" class="form-control form-control-sm" min="0" max="150" value="<?= $ag ?>">
-                </div>
                 <div class="ap-f ap-ls">
                     <label class="ap-label" for="ap_ls">Living status</label>
                     <select id="ap_ls" name="status" class="form-select form-select-sm">
@@ -801,6 +812,14 @@ $courseList     = getListOptions('course');
                         <option value="<?= htmlspecialchars($st) ?>" <?= $curStat === $st ? 'selected' : '' ?>><?= htmlspecialchars($st) ?></option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <div class="ap-f ap-bd">
+                    <label class="ap-label" for="birthday">Birthday</label>
+                    <input type="date" name="birthday" id="birthday" class="form-control form-control-sm" value="<?= $bd ?>" max="<?= date('Y-m-d') ?>">
+                </div>
+                <div class="ap-f ap-ag">
+                    <label class="ap-label" for="age">Age</label>
+                    <input type="number" name="age" id="age" class="form-control form-control-sm" min="0" max="150" value="<?= $ag ?>">
                 </div>
                 <div class="ap-f ap-rg">
                     <label class="ap-label" for="ap_rg">Religion</label>
@@ -813,7 +832,9 @@ $courseList     = getListOptions('course');
                 </div>
             </div>
 
-            <div class="ap-bar">Household and address</div>
+            </section>
+            <section class="ap-pane" id="paneHousehold">
+            <h6 class="ap-title">Household and address</h6>
             <div class="ap-cells">
                 <div class="ap-f ap-rl">
                     <label class="ap-label" for="relationship">Relationship</label>
@@ -889,7 +910,9 @@ $courseList     = getListOptions('course');
                 </div>
             </div>
 
-            <div class="ap-bar">Additional info</div>
+            </section>
+            <section class="ap-pane" id="paneAdditional">
+            <h6 class="ap-title">Additional info</h6>
             <div class="ap-cells">
                 <div class="ap-f ap-ed">
                     <label class="ap-label" for="ap_ed">Educational attainment</label>
@@ -924,7 +947,9 @@ $courseList     = getListOptions('course');
                     <button type="button" id="remarksBtn" class="form-control form-control-sm" data-value="<?= $rem ?>"><?= $rem ?></button>
                 </div>
             </div>
+            </section>
 
+        </div>
         </div>
     </form>
 </div>
@@ -1027,6 +1052,38 @@ $courseList     = getListOptions('course');
         <?= $editing ? 'Update Record' : 'Save Record' ?>
     </button>
 </div>
+
+<!-- ══ Side menu: switch between sections ══ -->
+<script>
+(function () {
+    'use strict';
+
+    var body  = document.querySelector('.ap-body');
+    var bars  = document.querySelectorAll('.ap-menu .ap-bar');
+    var panes = document.querySelectorAll('.ap-sheet .ap-pane');
+
+    function show(id) {
+        bars.forEach(function (b) {
+            var on = b.getAttribute('data-pane') === id;
+            b.classList.toggle('active', on);
+            if (on) b.setAttribute('aria-current', 'true');
+            else    b.removeAttribute('aria-current');
+        });
+        panes.forEach(function (p) { p.classList.toggle('active', p.id === id); });
+        if (body) body.scrollTop = 0;
+    }
+
+    bars.forEach(function (b) {
+        b.addEventListener('click', function () { show(b.getAttribute('data-pane')); });
+    });
+
+    // Used by the required-field check when saving
+    window.__apShowSectionOf = function (el) {
+        var pane = el.closest('.ap-pane');
+        if (pane) show(pane.id);
+    };
+})();
+</script>
 
 <!-- ══ SCRIPTS: location dropdowns, address lock, household head picker ══ -->
 <script>
@@ -1786,6 +1843,9 @@ applyLock();
                 listHtml,
                 { title: 'Please complete the required field' + (missingFields.length > 1 ? 's' : ''), image: 'error-circle' }
             );
+
+            // Open the section that holds the first missing field
+            if (firstMissingEl && window.__apShowSectionOf) window.__apShowSectionOf(firstMissingEl);
 
             if (firstMissingEl && typeof firstMissingEl.focus === 'function') {
                 firstMissingEl.focus();
