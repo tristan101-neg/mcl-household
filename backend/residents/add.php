@@ -566,8 +566,8 @@ $courseList     = getListOptions('course');
 .ap-layout { display:grid; grid-template-columns:250px minmax(0,1fr); --cell:40px; --cell-line:#cfd3da; }
 .ap-menu { display:flex; flex-direction:column; gap:6px; padding:1rem; background:#fff; border-right:1px solid var(--line); }
 
-/* Section button: white, blue outline on hover, solid blue when active */
-.ap-bar { display:block; width:100%; margin:0; padding:.65rem .85rem; background:#fff; color:var(--ink); border:1px solid transparent; border-radius:0; font-size:.95rem; font-weight:600; line-height:1.4; text-align:left; cursor:pointer; transition:border-color .15s, background-color .15s, color .15s; }
+/* Section button: white with grey border, blue outline on hover, solid blue when active */
+.ap-bar { display:block; width:100%; margin:0; padding:.65rem .85rem; background:#fff; color:var(--ink); border:1px solid var(--cell-line); border-radius:0; font-size:.95rem; font-weight:600; line-height:1.4; text-align:left; cursor:pointer; transition:border-color .15s, background-color .15s, color .15s; }
 .ap-bar small { display:block; font-size:.8rem; font-weight:400; color:var(--muted); }
 .ap-bar:hover { border-color:var(--blue); color:var(--blue); }
 .ap-bar.active { background:var(--blue); border-color:var(--blue); color:#fff; }
