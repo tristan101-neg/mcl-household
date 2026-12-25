@@ -530,7 +530,24 @@ $courseList     = getListOptions('course');
 }
 
 /* Header: white, 1px #dee2e6 line, h5 title (1.25rem / 500) */
-.ap-header { background:#fff; padding:1rem; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); }
+.ap-header { background:#fff; padding:0 0 0 1rem; min-height:52px; display:flex; align-items:stretch; justify-content:space-between; border-bottom:1px solid #dcdcde; }
+
+/* Light border around the modals (same as view.php) */
+.modal-content:has(.ap-body), #headPickerModal .modal-content, #remarksModal .modal-content { border:1px solid #dcdcde; }
+
+/* Flat close button: fills the right corner, red on hover (same as view.php) */
+.vm-close {
+    flex:none; width:52px; min-height:51px; margin:0 0 0 auto; padding:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:1rem; line-height:1; color:#1e1e1e;
+    background:transparent; border:0; cursor:pointer;
+    border-top-right-radius:var(--bs-modal-inner-border-radius, 0);
+    transition:background .12s, color .12s;
+}
+.vm-close:hover, .vm-close:focus-visible { background:#f11616; color:#fff; outline:none; }
+#headPickerModal .modal-header, #remarksModal .modal-header { padding:0 0 0 1rem; min-height:52px; align-items:stretch; border-bottom:1px solid #dcdcde; }
+#headPickerModal .modal-title, #remarksModal .modal-title { align-self:center; padding:10px 12px 10px 0; }
+#headPickerModal .vm-close, #remarksModal .vm-close { border-top-right-radius:0; }
 .ap-header .modal-title { margin:0; font-size:1.15rem; font-weight:600; line-height:1.5; color:var(--ink); }
 .ap-header .rel-badge { font-size:.75rem; font-weight:700; line-height:1; color:var(--head-ink); background:var(--head-bg); border:1px solid var(--head-line); border-radius:0; padding:.35em .6em; text-transform:uppercase; }
 
@@ -681,7 +698,7 @@ $courseList     = getListOptions('course');
 
 /* ── PHONE (<576px) ── */
 @media (max-width:575px) {
-    .ap-header { padding:.75rem; }
+    .ap-header { padding-left:.75rem; }
     .ap-footer .foot-notes { width:100%; }
     .ap-footer .btn { flex:1 1 auto; padding-left:.75rem; padding-right:.75rem; white-space:nowrap; }
 }
@@ -697,7 +714,7 @@ $courseList     = getListOptions('course');
         </span>
         <?php endif; ?>
     </div>
-    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <button type="button" class="vm-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
 </div>
 
 <!-- ══ BODY ════════════════════════════════════════════════════════════════ -->
@@ -957,7 +974,7 @@ $courseList     = getListOptions('course');
 
             <div class="modal-header">
                 <h5 class="modal-title">Select Household Head</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="vm-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
             </div>
 
             <div class="modal-body">
@@ -1007,7 +1024,7 @@ $courseList     = getListOptions('course');
         <div class="modal-content rounded-0">
             <div class="modal-header">
                 <h5 class="modal-title">Remarks</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="vm-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
             </div>
             <div class="modal-body">
                 <p class="text-muted small mb-2">Type the remarks, then click Save.</p>
