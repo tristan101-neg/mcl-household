@@ -575,10 +575,9 @@ $courseList     = getListOptions('course');
 #mainForm .ap-bar:focus-visible { outline:2px solid var(--blue) !important; outline-offset:2px; }
 
 /* All sections share one grid cell, so the window keeps its height when switching */
-.ap-sheet { display:grid; min-width:0; padding:1.25rem 1.5rem 1.5rem; background:#fff; }
+.ap-sheet { display:grid; min-width:0; padding:1rem 1.5rem 1.5rem; background:#fff; }
 .ap-pane { grid-area:1 / 1; min-width:0; visibility:hidden; container-type:inline-size; }
 .ap-pane.active { visibility:visible; }
-.ap-title { margin:0 0 1rem; font-size:1.1rem; font-weight:600; line-height:1.4; color:var(--ink); }
 .ap-cells { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:14px; }
 .ap-f { position:relative; min-width:0; }
 .ap-label { display:block; margin:0 0 4px; font-size:.82rem; line-height:1.4; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -765,8 +764,7 @@ $courseList     = getListOptions('course');
         </nav>
         <div class="ap-sheet">
 
-            <section class="ap-pane active" id="panePersonalInfo">
-            <h6 class="ap-title">Personal info</h6>
+            <section class="ap-pane active" id="panePersonalInfo" aria-label="Personal info">
             <div class="ap-cells">
                 <div class="ap-f ap-ln">
                     <label class="ap-label" for="ap_ln">Last name <span class="req">*</span></label>
@@ -833,8 +831,7 @@ $courseList     = getListOptions('course');
             </div>
 
             </section>
-            <section class="ap-pane" id="paneHousehold">
-            <h6 class="ap-title">Household and address</h6>
+            <section class="ap-pane" id="paneHousehold" aria-label="Household and address">
             <div class="ap-cells">
                 <div class="ap-f ap-rl">
                     <label class="ap-label" for="relationship">Relationship</label>
@@ -911,8 +908,7 @@ $courseList     = getListOptions('course');
             </div>
 
             </section>
-            <section class="ap-pane" id="paneAdditional">
-            <h6 class="ap-title">Additional info</h6>
+            <section class="ap-pane" id="paneAdditional" aria-label="Additional info">
             <div class="ap-cells">
                 <div class="ap-f ap-ed">
                     <label class="ap-label" for="ap_ed">Educational attainment</label>
