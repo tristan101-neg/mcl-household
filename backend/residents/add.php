@@ -1328,11 +1328,14 @@ applyLock();
         return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
-    openBtn.addEventListener('click', function () {
+    function openPicker() {
+        // Put the cursor in the search box once the window is fully open
+        modalEl.addEventListener('shown.bs.modal', function () { if (searchInp) searchInp.focus(); }, { once: true });
         pickerModal.show();
-        setTimeout(function () { if (searchInp) searchInp.focus(); }, 300);
         resetTable();
-    });
+    }
+
+    openBtn.addEventListener('click', openPicker);
 
     if (searchInp) {
         searchInp.addEventListener('input', function () {
@@ -1526,9 +1529,7 @@ applyLock();
             // Editing: open the picker directly and keep the current head
             // until a new one is chosen.
             if (IS_EDIT_HEAD) {
-                pickerModal.show();
-                setTimeout(function () { if (searchInp) searchInp.focus(); }, 300);
-                resetTable();
+                openPicker();
                 return;
             }
             if (hhIdEl)        hhIdEl.value               = '';
@@ -1547,6 +1548,9 @@ applyLock();
             }
             clearAddress();
             applyLock();
+
+            // Go straight to the picker, no second click needed
+            openPicker();
         });
     }
 })();
