@@ -277,15 +277,16 @@ a { color:var(--blue); }
 .s-btn.qrBtn:hover:not(:disabled) { background:#060e33; border-color:#060e33; color:#fff; }
 
 /* ===== Flat popups: chooser, QR codes, ID form (same look as the QR page) ===== */
-.idform-popup { border:none; border-radius:0 !important; box-shadow:none !important; padding:0 !important; width:360px !important; max-width:calc(100vw - 32px) !important; position:relative !important; font-family:var(--font) !important; }
+.idform-popup { border:1px solid var(--line) !important; border-radius:0 !important; box-shadow:none !important; padding:0 !important; width:360px !important; max-width:calc(100vw - 32px) !important; position:relative !important; font-family:var(--font) !important; }
 .idform-popup.qr-popup { width:460px !important; }
 .idform-popup .swal2-title { display:none !important; }
 .idform-popup .swal2-html-container { margin:0 !important; padding:0 !important; }
 .idform-popup .swal2-actions { display:none !important; }
 .idform-popup .swal2-validation-message { margin:8px 16px 0 16px; font-size:.8rem; }
-.idform-heading { display:flex; align-items:center; width:100%; height:48px; text-align:left !important; font-weight:700; font-size:1.05rem; letter-spacing:.02em; text-transform:uppercase; padding:0 48px 0 16px; border-bottom:1px solid var(--line); box-sizing:border-box; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.idform-close-x { position:absolute; top:0; right:0; width:48px; height:47px; display:flex; align-items:center; justify-content:center; font-size:1rem; cursor:pointer; color:var(--ink); background:transparent; border:none; padding:0; margin:0; z-index:10; transition:background .12s, color .12s; }
-.idform-close-x:hover { background:var(--red); color:#fff; }
+.idform-heading { display:flex; align-items:center; width:100%; height:52px; text-align:left !important; font-weight:700; font-size:1.05rem; letter-spacing:.02em; text-transform:uppercase; padding:0 64px 0 16px; border-bottom:1px solid var(--line); box-sizing:border-box; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+/* Same flat close button as the other windows: fills the corner, red on hover */
+.idform-close-x { position:absolute; top:0; right:0; width:52px; height:51px; line-height:1; border-radius:0; outline:none; display:flex; align-items:center; justify-content:center; font-size:1rem; cursor:pointer; color:var(--ink); background:transparent; border:none; padding:0; margin:0; z-index:10; transition:background .12s, color .12s; }
+.idform-close-x:hover, .idform-close-x:focus-visible { background:var(--red); color:#fff; }
 .idform-body { padding:12px 16px 16px; text-align:left !important; }
 .idform-field-label { display:block; width:100%; text-align:left !important; font-size:.82rem; color:var(--muted); margin:10px 0 4px; }
 .idform-field-input { display:block; width:100% !important; height:42px; margin:0 !important; padding:8px 12px; border:1px solid var(--line) !important; border-radius:2px !important; box-shadow:none !important; text-align:left !important; font:.85rem var(--font); box-sizing:border-box; transition:border-color .15s; }
@@ -1553,6 +1554,10 @@ $(document).ready(function () {
     function bindClose() {
         const x = document.querySelector('.idform-close-x');
         if (x) x.addEventListener('click', () => Swal.close());
+        // SweetAlert focuses the first button (the X) on open; keep the focus on the popup
+        // itself, so the X doesn't look selected
+        const popup = Swal.getPopup();
+        if (popup) popup.focus();
     }
 
     // Step 1: pick QR Codes or ID Form
