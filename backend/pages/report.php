@@ -325,6 +325,7 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
     <div class="rp-head">
         <h2><i class="bi bi-file-earmark-bar-graph me-1"></i> Generate Report
             <span class="badge rounded-pill rp-count ms-1"><span id="rp_reportVisibleCount">0</span> shown</span>
+            <span class="badge rounded-pill rp-count ms-1"><span id="rp_reportHouseholdCount">0</span> households</span>
         </h2>
         <div class="rp-actions">
             <button type="button" id="rp_reportPrintBtn" class="s-btn"><i class="bi bi-printer-fill"></i> Print PDF</button>
@@ -700,7 +701,17 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
         view.forEach((r, i) => { r._i = i + 1; });
         reportView = view;
         rp_reportVisibleCount.textContent = view.length.toLocaleString();
+        document.getElementById('rp_reportHouseholdCount').textContent = countHouseholds().toLocaleString();
         scheduleFontProbe();
+    }
+
+    /* Number of different households in the current list.
+       A resident with no household counts as one, same as "Group by Household". */
+    function countHouseholds() {
+        const ids = new Set();
+        let none = 0;
+        reportView.forEach(r => { if (r.h !== '') ids.add(r.h); else none++; });
+        return ids.size + none;
     }
 
     function getVisibleColIdxs() {
@@ -755,6 +766,7 @@ $locJson    = json_encode($locationData, $jsonFlags) ?: '{}';
         body.append('orientation',     document.querySelector('input[name="rp_reportOrientation"]:checked')?.value || 'L');
         body.append('highlight_heads', reportHighlightEl.checked ? '1' : '0');
         body.append('group_household', reportHouseholdEl.checked ? '1' : '0');
+        body.append('total_households', String(countHouseholds()));   // shown in the PDF header
 
         fetch(PRINT_URL, { method: 'POST', body })
             .then(res => {

@@ -42,6 +42,7 @@ $force            = !empty($_POST['force']);
 $fontSizeOverride = isset($_POST['font_size_override']) ? (float)$_POST['font_size_override'] : 0;
 $highlightHeads   = ($_POST['highlight_heads'] ?? '0') === '1';
 $groupHousehold   = ($_POST['group_household'] ?? '0') === '1';
+$totalHouseholds  = isset($_POST['total_households']) ? max(0, (int)$_POST['total_households']) : null; // counted by report.php
 
 /* ───────────────── PAPER DIMENSIONS ───────────────── */
 $paperDimensions = [
@@ -639,6 +640,13 @@ $pdf->SetFont('helvetica', 'B', 10);
 $pdf->Cell(40, 6, 'TOTAL RECORDS:', 0, 0);
 $pdf->SetFont('helvetica', '', 10);
 $pdf->Cell(120, 6, number_format($total), 0, 1);
+
+if ($totalHouseholds !== null) {
+    $pdf->SetFont('helvetica', 'B', 10);
+    $pdf->Cell(40, 6, 'TOTAL HOUSEHOLDS:', 0, 0);
+    $pdf->SetFont('helvetica', '', 10);
+    $pdf->Cell(120, 6, number_format($totalHouseholds), 0, 1);
+}
 
 $pdf->Ln(0);
 
