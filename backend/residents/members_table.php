@@ -131,12 +131,16 @@ if (!$relOptions) {
         <label for="oldHeadRel" class="form-label small mb-1">
             Current head will become (relationship to the new head)
         </label>
-        <select id="oldHeadRel" class="form-select rounded-0">
-            <option value="">— Select —</option>
-            <?php foreach ($relOptions as $o): ?>
-                <option value="<?= htmlspecialchars($o, ENT_QUOTES) ?>"><?= htmlspecialchars($o) ?></option>
-            <?php endforeach; ?>
-        </select>
+        <div class="input-group">
+            <select id="oldHeadRel" class="form-select rounded-0">
+                <option value="">— Select —</option>
+                <?php foreach ($relOptions as $o): ?>
+                    <option value="<?= htmlspecialchars($o, ENT_QUOTES) ?>"><?= htmlspecialchars($o) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button type="button" id="oldHeadBlankBtn" class="btn btn-outline-secondary rounded-0"
+                    aria-pressed="false" title="Save the current head with an empty relationship">Leave Blank</button>
+        </div>
     </div>
     <?php endif; ?>
 </div>
@@ -154,6 +158,8 @@ if (!$relOptions) {
     const saveBtn     = document.getElementById('saveHeadBtn');
     const oldWrap     = document.getElementById('oldHeadWrap');
     const oldRel      = document.getElementById('oldHeadRel');
+    const blankBtn    = document.getElementById('oldHeadBlankBtn');
+    let   leaveBlank  = false;   // true = save the old head with an empty relationship
     const householdId = body.dataset.householdId;
     const currentHead = body.dataset.currentHead;
     const checks      = body.querySelectorAll('.head-check');
@@ -177,13 +183,27 @@ if (!$relOptions) {
         });
     });
 
+    // "Leave Blank" turns on/off; picking a relationship turns it off
+    function setBlank(on) {
+        leaveBlank = on;
+        if (on) oldRel.value = '';
+        oldRel.options[0].textContent = on ? '— Blank (no relationship) —' : '— Select —';
+        blankBtn.classList.toggle('btn-primary', on);
+        blankBtn.classList.toggle('btn-outline-secondary', !on);
+        blankBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    if (blankBtn && oldRel) {
+        blankBtn.addEventListener('click', function () { setBlank(!leaveBlank); });
+        oldRel.addEventListener('change', function () { setBlank(false); });
+    }
+
     saveBtn.addEventListener('click', function () {
         const newHead = selectedId();
         if (!newHead || newHead === currentHead) return;
 
-        if (oldRel && !oldRel.value) {
+        if (oldRel && !oldRel.value && !leaveBlank) {
             Swal.fire({ icon: 'warning', title: 'Select relationship',
-                        text: 'Choose what the current head becomes.' });
+                        text: 'Choose what the current head becomes, or click Leave Blank.' });
             return;
         }
 
