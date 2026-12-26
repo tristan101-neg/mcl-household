@@ -627,23 +627,23 @@ $pdf->AddPage();
 /* ───────────────── REPORT INFO BLOCK ───────────────── */
 $pdf->SetTextColor(0, 0, 0);
 $pdf->SetFont('helvetica', 'B', 10);
-$pdf->Cell(40, 6, 'REPORT TITLE:', 0, 0);
+$pdf->Cell(44, 6, 'REPORT TITLE:', 0, 0);
 $pdf->SetFont('helvetica', '', 10);
 $pdf->Cell(120, 6, strtoupper($title), 0, 1);
 
 $pdf->SetFont('helvetica', 'B', 10);
-$pdf->Cell(40, 6, 'DATE GENERATED:', 0, 0);
+$pdf->Cell(44, 6, 'DATE GENERATED:', 0, 0);
 $pdf->SetFont('helvetica', '', 10);
 $pdf->Cell(120, 6, $genDate, 0, 1);
 
 $pdf->SetFont('helvetica', 'B', 10);
-$pdf->Cell(40, 6, 'TOTAL RECORDS:', 0, 0);
+$pdf->Cell(44, 6, 'TOTAL RECORDS:', 0, 0);
 $pdf->SetFont('helvetica', '', 10);
 $pdf->Cell(120, 6, number_format($total), 0, 1);
 
 if ($totalHouseholds !== null) {
     $pdf->SetFont('helvetica', 'B', 10);
-    $pdf->Cell(40, 6, 'TOTAL HOUSEHOLDS:', 0, 0);
+    $pdf->Cell(44, 6, 'TOTAL HOUSEHOLDS:', 0, 0);
     $pdf->SetFont('helvetica', '', 10);
     $pdf->Cell(120, 6, number_format($totalHouseholds), 0, 1);
 }
@@ -653,9 +653,9 @@ $pdf->Ln(0);
 /* ───────────────── ADDRESS BLOCK ───────────────── */
 if ($addressLine !== '') {
     $pdf->SetFont('helvetica', 'B', 10);
-    $pdf->Cell(30, 6, 'ADDRESS:', 0, 0);
+    $pdf->Cell(44, 6, 'ADDRESS:', 0, 0);
     $pdf->SetFont('helvetica', '', 10);
-    $pdf->Cell($availableWidth - 30, 6, strtoupper($addressLine), 0, 1);
+    $pdf->Cell($availableWidth - 44, 6, strtoupper($addressLine), 0, 1);
     $pdf->Ln(0);
 }
 
