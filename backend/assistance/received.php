@@ -174,6 +174,22 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
 #benefitForm .form-select:focus { border: none; box-shadow: none; outline: none;}
 #benefitForm table td { padding: 2px 6px; }
 
+/* Light border around the modal, and the flat close button that fills the right corner
+   and turns red on hover (same as view.php and add.php) */
+.modal-content:has(#benefitForm) { border:1px solid #dcdcde; }
+.rc-head { padding:0 0 0 1rem; min-height:52px; align-items:stretch; border-bottom:1px solid #dcdcde; }
+.rc-head .modal-title { align-self:center; min-width:0; margin:0; padding:10px 12px 10px 0; overflow-wrap:anywhere; }
+.rc-head .vm-close, .rm-head .vm-close {
+    flex:none; align-self:stretch; width:52px; min-height:51px; margin:0 0 0 auto; padding:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:1rem; line-height:1; color:#1e1e1e;
+    background:transparent; border:0; border-radius:0; cursor:pointer;
+    transition:background .12s, color .12s;
+}
+.rc-head .vm-close { border-top-right-radius:var(--bs-modal-inner-border-radius, 0); }
+.rc-head .vm-close:hover, .rc-head .vm-close:focus-visible,
+.rm-head .vm-close:hover, .rm-head .vm-close:focus-visible { background:#f11616; color:#fff; outline:none; }
+
 /* Delete button: fixed square, icon perfectly centered */
 .deleteBenefitBtn {
     display: inline-flex !important;
@@ -252,18 +268,19 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
     background: #fff;
     width: 100%; max-width: 560px; max-height: 80vh;
     display: flex; flex-direction: column;
+    border: 1px solid #dcdcde;
     border-radius: 0;
     box-shadow: none;
     animation: rmPop .18s ease-out;
 }
 .rm-head {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 1rem;
+    display: flex; align-items: stretch; justify-content: space-between;
+    flex: none; min-height: 52px; padding: 0 0 0 1rem;
     background: #fff;
     color: #212529;
-    border-bottom: 1px solid #dee2e6;
+    border-bottom: 1px solid #dcdcde;
 }
-.rm-title { margin: 0; font-size: 1.25rem; font-weight: 500; line-height: 1.5; }
+.rm-title { align-self: center; min-width: 0; margin: 0; padding: 10px 12px 10px 0; overflow-wrap: anywhere; font-size: 1.25rem; font-weight: 500; line-height: 1.5; }
 .rm-title i { margin-right: .5rem; }
 .rm-body { padding: 1rem; overflow-y: auto; }
 .rm-text {
@@ -297,7 +314,7 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
 </style>
 
 <!-- MODAL HEADER -->
-<div class="modal-header bg-white text-dark">
+<div class="modal-header rc-head bg-white text-dark">
     <h5 class="modal-title">
         <i class="bi bi-box-seam me-2"></i>
         Received Assistance —
@@ -306,7 +323,7 @@ $selfUrl = strtok($_SERVER['PHP_SELF'] ?? '/backend/pages/assistance/received.ph
         <?= htmlspecialchars($person['middle_name']) ?>
         <?= htmlspecialchars($person['name_ext']) ?>
     </h5>
-    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <button type="button" class="vm-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
 </div>
 
 <!-- MODAL BODY -->
@@ -617,7 +634,8 @@ function buildRemarksHead(iconClass, titleText, onClose) {
     title.append(icon, document.createTextNode(titleText));
     const x = document.createElement('button');
     x.type = 'button';
-    x.className = 'btn-close';
+    x.className = 'vm-close';
+    x.innerHTML = '<i class="bi bi-x-lg"></i>';
     x.setAttribute('aria-label', 'Close');
     x.addEventListener('click', onClose);
     head.append(title, x);
