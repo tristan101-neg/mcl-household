@@ -216,13 +216,13 @@ code, kbd, pre, samp, .font-monospace, .notif-ip {
 .ai-dl:hover { background: #6f42c1; color: #fff; }
 
 /* Tables inside AI answers (built from "| a | b |" lines) */
-.ai-msg.has-table { white-space: normal; max-width: 100%; }
+.ai-msg.has-table { white-space: normal; }
 .ai-msg .ai-text { white-space: pre-wrap; }
 .ai-table-wrap { overflow-x: auto; margin: 6px 0; max-width: 100%; }
-.ai-table { width: 100%; border-collapse: collapse; font-size: .78rem; background: #fff; }
-.ai-table th, .ai-table td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; overflow-wrap: normal; }
-.ai-table th { white-space: nowrap; background: #f1ecfa; color: #59339d; font-weight: 600; }
-.ai-table td.num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.ai-table { border-collapse: collapse; font-size: .78rem; background: #fff; white-space: nowrap; }
+.ai-table th, .ai-table td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+.ai-table th { background: #f1ecfa; color: #59339d; font-weight: 600; }
+.ai-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ai-table tbody tr:nth-child(even) td { background: #fafafa; }
 .ai-form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); background: #fff; }
 .ai-form input { flex: 1; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 0; font: .85rem var(--font); color: var(--ink); outline: none; }
@@ -985,47 +985,6 @@ function openProfileModal(iconEl){
         return { label: m[1].replace(/\*\*/g, '').trim(), keys: keys, vals: vals };
     }
 
-    /* "- 4847: ABELLA, GRACE N. (Female). No relationship is recorded."  ->  one row of people */
-    function personItem(line) {
-        var m = /^\s*(?:[-*•]|\d+[.)])\s+(?:person\s+)?#?(\d+)\s*[:—–-]\s+(.+?)\s*\((male|female)\)\s*[.,;:—–-]*\s*(.*)$/i.exec(line.replace(/\*\*/g, ''));
-        return m ? { id: m[1], name: m[2], sex: titleCase(m[3].toLowerCase()), rest: m[4].trim() } : null;
-    }
-
-    /* "- Sex: Male" or "- Household 1808, Barangay Concepcion"  ->  one Field / Details row */
-    function fieldItem(line) {
-        var t = line.replace(/\*\*/g, '');
-        var m = /^\s*[-*•]\s+([A-Za-z][^:|]{0,39}?)\s*:\s+(.+?)\s*$/.exec(t)
-             || /^\s*[-*•]\s+(Household)\s+(#?\d+.*?)\s*$/i.exec(t);
-        return m ? { key: m[1], val: m[2] } : null;
-    }
-
-    /* Every following line that the same reader understands */
-    function takeRun(lines, start, read) {
-        var items = [];
-        for (var j = start; j < lines.length; j++) {
-            var it = read(lines[j]);
-            if (!it) break;
-            items.push(it);
-        }
-        return items;
-    }
-
-    function tableLines(head, rows) {
-        var row = function (c) { return '| ' + c.map(function (v) { return String(v).replace(/\|/g, '/'); }).join(' | ') + ' |'; };
-        return [row(head), '|' + new Array(head.length + 1).join('---|')].concat(rows.map(row));
-    }
-
-    function peopleTable(items) {
-        var none  = /^no relationship (?:is )?recorded\.?$/i;
-        var isRel = /^relationship(?: to head)?\s*:\s*([^.;]+)\.?$/i;
-        var onlyRel = items.every(function (x) { return !x.rest || none.test(x.rest) || isRel.test(x.rest); });
-        return tableLines(['ID', 'Name', 'Sex', onlyRel ? 'Relationship' : 'Details'], items.map(function (x) {
-            var m = isRel.exec(x.rest);
-            var last = none.test(x.rest) ? 'Not recorded' : (onlyRel && m ? m[1] : x.rest);
-            return [x.id, x.name, x.sex, last || '—'];
-        }));
-    }
-
     function titleCase(s) { return s.replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
 
     function firstColumnName(context) {
@@ -1057,46 +1016,25 @@ function openProfileModal(iconEl){
                     continue;
                 }
             }
-            var people = takeRun(lines, i, personItem);
-            if (people.length) {
-                out = out.concat(peopleTable(people));
-                i += people.length;
-                continue;
-            }
-            var fields = takeRun(lines, i, fieldItem);
-            if (fields.length >= 2) {
-                out = out.concat(tableLines(['Field', 'Details'], fields.map(function (x) { return [x.key, x.val]; })));
-                i += fields.length;
-                continue;
-            }
             out.push(lines[i]); i++;
         }
         return out.join('\n');
-    }
-
-    /* Plain text, with **words** shown in bold */
-    function addText(el, text) {
-        String(text || '').split(/\*\*(.+?)\*\*/).forEach(function (part, i) {
-            if (!part) return;
-            if (i % 2) { var b = document.createElement('strong'); b.textContent = part; el.appendChild(b); }
-            else el.appendChild(document.createTextNode(part));
-        });
     }
 
     function renderAnswer(el, text) {
         text = listsToTables(text);
         var lines = String(text || '').split(/\r?\n/);
         var hasTable = lines.some(function (l, i) { return isTableLine(l) && lines[i + 1] && isSepRow(lines[i + 1]); });
-        el.textContent = '';
-        if (!hasTable) { addText(el, text); return; }
+        if (!hasTable) { el.textContent = text; return; }
 
+        el.textContent = '';
         el.classList.add('has-table');
         var buf = [];
         function flushText() {
             var t = buf.join('\n').replace(/^\n+|\n+$/g, '');
             buf = [];
             if (!t) return;
-            var d = document.createElement('div'); d.className = 'ai-text'; addText(d, t);
+            var d = document.createElement('div'); d.className = 'ai-text'; d.textContent = t;
             el.appendChild(d);
         }
         for (var i = 0; i < lines.length; i++) {
