@@ -230,6 +230,12 @@ a { color:var(--blue); }
     background-color:#f11616; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23fff'%3E%3Cpath d='M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z'/%3E%3C/svg%3E"); filter:none; outline:none;
 }
 
+/* Assistance Records on iPad and laptop screens: 90% of the screen width.
+   Phones and large desktop monitors keep the normal size. */
+@media (min-width:768px) and (max-width:1600px) {
+    #receivedModal .modal-dialog { width:90%; max-width:90%; margin-left:auto; margin-right:auto; }
+}
+
 /* While the MCL loader is showing, the modal box is see-through (logo sits on the dark backdrop) */
 #viewModal .modal-content:has(.mcl-loader),
 #receivedModal .modal-content:has(.mcl-loader),
