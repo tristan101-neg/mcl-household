@@ -1616,8 +1616,8 @@ body { font-family:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif; font
 .btn-upload-file:disabled, #confirmUploadBtn:disabled { opacity:.65; }
 
 /* ═══ Upload / photo modals ═══ */
-.um-header { background:none; color:var(--ink); border-bottom:1px solid var(--line); padding:0 0 0 1rem; min-height:52px; align-items:stretch; }
-.um-header .modal-title { font-weight:600; font-size:.95rem; align-self:center; padding:10px 12px 10px 0; }
+#uploadModal .um-header, #photoModal .um-header { background:none; color:var(--ink); border-bottom:1px solid var(--line); padding:0 0 0 1rem !important; min-height:52px; align-items:stretch !important; }
+#uploadModal .um-header .modal-title, #photoModal .um-header .modal-title { font-weight:600; font-size:.95rem; align-self:center; margin:0; padding:10px 12px 10px 0; }
 
 /* Flat close button: fills the right corner, red on hover (upload, photo and import result windows) */
 .um-header .vm-close, .res-header .vm-close {
@@ -1632,7 +1632,7 @@ body { font-family:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif; font
 .um-label { font-weight:600; font-size:.85rem; color:var(--ink); }
 #uploadModal .modal-footer, #photoModal .modal-footer { justify-content:center !important; border-top:1px solid var(--line); }
 #uploadModal .modal-dialog { max-width:560px; }
-#uploadModal .modal-content, #photoModal .modal-content { border:1px solid var(--line); border-radius:0; box-shadow:none; }
+#uploadModal .modal-content, #photoModal .modal-content { border:1px solid var(--line) !important; border-radius:0 !important; box-shadow:none; }
 #uploadModal .form-select, #photoModal .form-select { border:1px solid var(--line); border-radius:2px; box-shadow:none; font-size:.85rem; }
 #uploadModal .form-select:hover:not(:disabled), #photoModal .form-select:hover:not(:disabled), #uploadModal .form-select:focus, #photoModal .form-select:focus { border-color:var(--blue); box-shadow:none; }
 #uploadModal .btn-secondary, #photoModal .btn-secondary { background:#fff; border:1px solid var(--line); color:var(--ink); border-radius:2px; font-weight:600; font-size:.85rem; }
