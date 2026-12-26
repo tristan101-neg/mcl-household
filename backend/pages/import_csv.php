@@ -1616,10 +1616,19 @@ body { font-family:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif; font
 .btn-upload-file:disabled, #confirmUploadBtn:disabled { opacity:.65; }
 
 /* ═══ Upload / photo modals ═══ */
-.um-header { background:none; color:var(--ink); border-bottom:1px solid var(--line); }
-.um-header .modal-title { font-weight:600; font-size:.95rem; }
-.um-header .btn-close { filter:none; opacity:.75; }
-.um-header .btn-close:hover { opacity:1; }
+.um-header { background:none; color:var(--ink); border-bottom:1px solid var(--line); padding:0 0 0 1rem; min-height:52px; align-items:stretch; }
+.um-header .modal-title { font-weight:600; font-size:.95rem; align-self:center; padding:10px 12px 10px 0; }
+
+/* Flat close button: fills the right corner, red on hover (upload, photo and import result windows) */
+.um-header .vm-close, .res-header .vm-close {
+    flex:none; width:52px; min-height:51px; margin:0 0 0 auto; padding:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:1rem; line-height:1; color:var(--ink);
+    background:transparent; border:0; border-radius:0; outline:none; cursor:pointer;
+    transition:background .12s, color .12s;
+}
+.um-header .vm-close:hover, .um-header .vm-close:focus-visible,
+.res-header .vm-close:hover, .res-header .vm-close:focus-visible { background:#f11616; color:#fff; }
 .um-label { font-weight:600; font-size:.85rem; color:var(--ink); }
 #uploadModal .modal-footer, #photoModal .modal-footer { justify-content:center !important; border-top:1px solid var(--line); }
 #uploadModal .modal-dialog { max-width:560px; }
@@ -1637,8 +1646,8 @@ body { font-family:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif; font
 .import-result-popup .swal2-html-container { flex:1 1 0 !important; min-height:0 !important; display:block !important; overflow:hidden !important; margin:0 !important; padding:0 !important; text-align:left !important; color:var(--ink) !important; line-height:1.55 !important; }
 .import-result-popup .swal2-actions { flex:0 0 auto; width:100% !important; margin:0 !important; padding:14px 24px !important; gap:8px !important; justify-content:center; border-top:1px solid var(--line); box-sizing:border-box; }
 .res-body { height:100%; min-height:0; display:flex; flex-direction:column; text-align:left; }
-.res-header { flex:0 0 auto; padding:14px 24px; border-bottom:1px solid var(--line); }
-.res-title { font-size:.95rem; font-weight:600; color:var(--ink); }
+.res-header { flex:0 0 auto; display:flex; align-items:stretch; min-height:52px; padding:0 0 0 24px; border-bottom:1px solid var(--line); }
+.res-title { align-self:center; font-size:.95rem; font-weight:600; color:var(--ink); }
 
 /* the ONE scroll area */
 .res-inner { flex:1 1 0; min-height:0; display:block !important; overflow-y:auto !important; overflow-x:hidden !important; padding:0 24px 16px !important; }
@@ -1734,7 +1743,7 @@ body { font-family:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif; font
     .page-body { padding:0 16px; }
     .dash-card { max-width:none; }
     .swal2-popup.import-result-popup { width:96vw !important; max-width:96vw !important; height:90vh !important; max-height:90vh !important; }
-    .res-header { padding:12px 14px; }
+    .res-header { padding:0 0 0 14px; }
     .res-inner { padding:0 14px 12px !important; }
     .res-stats { margin:0 -14px 8px !important; padding:12px 14px 8px !important; grid-template-columns:repeat(5,minmax(76px,1fr)); overflow-x:auto; gap:6px; }
     .res-stat { padding:8px; }
@@ -1812,7 +1821,7 @@ window.__importDuplicateWarning = <?= json_encode($importDuplicateWarning, JSON_
                 <div class="modal-header um-header">
                     <h5 class="modal-title" id="uploadModalLabel">Upload Household File</h5>
                     <?php if (!$importing): ?>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="vm-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
                     <?php endif; ?>
                 </div>
 
@@ -1919,7 +1928,7 @@ document.addEventListener('DOMContentLoaded', function () {
         <div class="modal-content">
             <div class="modal-header um-header">
                 <h5 class="modal-title" id="photoModalLabel">Upload Resident Photos</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="vm-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
             </div>
 
             <div class="modal-body p-4">
@@ -2122,6 +2131,7 @@ function buildResultModal(r) {
         <div class="res-body">
             <div class="res-header">
                 <div class="res-title">${titleTx}</div>
+                <button type="button" class="vm-close" onclick="Swal.close()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
             </div>
             <div class="res-inner">
                 ${statsHtml}
@@ -2222,6 +2232,9 @@ window.sortResultTable = function (key, type, thEl) {
             const syncStatsHeight = () => inner.style.setProperty('--stats-h', stats.offsetHeight + 'px');
             syncStatsHeight();
             new ResizeObserver(syncStatsHeight).observe(stats);
+
+            // Start in the search box, so the X doesn't look selected when the window opens
+            popup.querySelector('#resSearch').focus();
         },
     }).then(res => {
         if (res.isConfirmed) {
