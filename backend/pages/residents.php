@@ -139,7 +139,7 @@ a { color:var(--blue); }
 /* Selected resident: white card inside a colored frame, remarks below the card.
    The frame color follows the voting status. */
 #infoBox { background:#fff; border:0; border-radius:2px; padding:6px; margin-bottom:0; }
-.info-card { background:#fff; color:var(--ink); border-radius:2px; padding:12px 14px; }
+.info-card { background:#fff; color:var(--ink); border-radius:2px; padding:14px; }
 
 /* Whole panel is a dark-to-light gradient of the voting status color, with white text:
    SPG = green, MFA = red, Undecided = amber, no status = gray */
@@ -151,8 +151,7 @@ a { color:var(--blue); }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) { color:#fff; }
 
 /* Voting status badge */
-.info-badge { flex:none; padding:3px 10px; border-radius:999px; font-size:.75rem; font-weight:700; line-height:1.4; white-space:nowrap; background:#e2e3e5; color:#41464b; }
-.info-badge:empty { display:none; }
+.info-badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:.75rem; font-weight:700; line-height:1.4; white-space:nowrap; background:#e2e3e5; color:#41464b; }
 .vs-spg .info-badge { background:#d1e7dd; color:#0f5132; }
 .vs-mfa .info-badge { background:#f8d7da; color:#842029; }
 .vs-und .info-badge { background:#fff3cd; color:#664d03; }
@@ -178,12 +177,10 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-/* Photo beside the name */
-.info-who { display:flex; align-items:center; gap:12px; }
-.info-photo { flex:none; width:72px; height:72px; border:1px solid var(--line); box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+/* Photo above the name */
+.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid var(--line); box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
-.info-id { flex:1 1 0; min-width:0; }
-#infoBox #infoName { margin:0; font-size:1.2rem; font-weight:600; line-height:1.25; }
+#infoBox #infoName { margin:0; }
 .info-sub { margin-top:4px; font-size:.8rem; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
 .info-sub:empty { display:none; }
 
@@ -199,10 +196,9 @@ a { color:var(--blue); }
 .info-note span { overflow-wrap:anywhere; }
 .info-note[hidden] { display:none; }
 
-/* Top line: relationship on the left, status badge and three-dot menu on the right */
-.info-top { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
-.info-label { flex:1 1 0; min-width:0; font-size:.82rem; line-height:1.3; color:var(--muted); text-transform:capitalize; }
-.act-menu { position:relative; margin:0 -8px 0 0; flex:none; }
+/* Photo on the left, three-dot menu in the right corner */
+.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.act-menu { position:relative; margin-left:auto; flex:none; }
 .act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:2px; background:transparent; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }   /* border only on hover or while the menu is open */
 .act-dots:disabled { opacity:.35; cursor:default; }
@@ -404,8 +400,7 @@ a { color:var(--blue); }
       <div class="box" id="infoBox">
         <div class="info-card">
         <div class="info-top">
-            <div class="info-label" id="infoLabel"></div>
-            <span class="info-badge" id="infoBadge"></span>
+            <div class="info-photo" id="infoPhoto"></div>
             <!-- Three-dot menu: the actions show only after it is clicked -->
             <div class="act-menu" id="actRow">
                 <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
@@ -419,13 +414,8 @@ a { color:var(--blue); }
                 </div>
             </div>
         </div>
-        <div class="info-who">
-            <div class="info-photo" id="infoPhoto"></div>
-            <div class="info-id">
-                <h3 id="infoName"></h3>
-                <div class="info-sub" id="infoSub"></div>
-            </div>
-        </div>
+        <h3 id="infoName"></h3>
+        <div class="info-sub" id="infoSub"></div>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
         </div>
         <div class="info-note" id="infoNote" hidden><strong>Remarks</strong><span id="infoRemarks"></span></div>
@@ -879,7 +869,7 @@ $(document).ready(function () {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text(isLoading ? '' : 'No resident selected');
-            $('#infoMeta, #infoLabel, #infoBadge, #infoSub').empty();
+            $('#infoMeta, #infoSub').empty();
             $('#infoNote').prop('hidden', true);
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
@@ -896,15 +886,14 @@ $(document).ready(function () {
             .filter(Boolean).map(esc).join(' : ') || '—';
 
         const rows = [
-            ['Birthdate', bdayHtml]
+            ['Birthdate', bdayHtml],
+            ['Voting Status', '<span class="info-badge">' + voterHtml(p) + '</span>']
         ];
         if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
         if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
 
         $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
         $('#infoName').text(buildName(p));
-        $('#infoLabel').text((p.relationship || '').trim().toLowerCase() || 'Resident');
-        $('#infoBadge').html(voterHtml(p));
         $('#infoSub').text(formatAddress(p));
         $('#infoRemarks').text(remarks || 'No remarks for this resident.');
         $('#infoNote').prop('hidden', false);
