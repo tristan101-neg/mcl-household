@@ -136,8 +136,8 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: white card inside a colored frame, remarks below the card.
-   The frame color follows the voting status. */
+/* Selected resident: white card with the photo, name and address; the rows sit
+   below it on the panel color, which follows the voting status. */
 #infoBox { background:#fff; border:0; border-radius:2px; padding:6px; margin-bottom:0; }
 .info-card { background:#fff; color:var(--ink); border-radius:2px; padding:14px; }
 
@@ -149,12 +149,6 @@ a { color:var(--blue); }
 #infoBox.vs-und { background:linear-gradient(135deg, #4a2303, #7a3a05, #9a4a06, #b45309); }
 #infoBox.vs-none { background:linear-gradient(135deg, #212529, #343a40, #495057, #6c757d); }
 #infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) { color:#fff; }
-
-/* Voting status badge */
-.info-badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:.75rem; font-weight:700; line-height:1.4; white-space:nowrap; background:#e2e3e5; color:#41464b; }
-.vs-spg .info-badge { background:#d1e7dd; color:#0f5132; }
-.vs-mfa .info-badge { background:#f8d7da; color:#842029; }
-.vs-und .info-badge { background:#fff3cd; color:#664d03; }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -184,17 +178,15 @@ a { color:var(--blue); }
 .info-sub { margin-top:4px; font-size:.8rem; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
 .info-sub:empty { display:none; }
 
-/* Compact rows, no lines between them */
-#infoBox .meta { margin:12px 0 0; font-size:.8rem; }
-#infoBox .meta td { padding:3px 0; border:0; }
-#infoBox .meta td:first-child { color:var(--ink); font-weight:600; padding-right:12px; }
-#infoBox .meta td:last-child { color:var(--muted); }
-
-/* Remarks, below the card */
-.info-note { padding:12px 14px 10px; font-size:.82rem; line-height:1.5; }
-.info-note strong { display:block; margin-bottom:2px; font-size:.88rem; font-weight:700; }
-.info-note span { overflow-wrap:anywhere; }
-.info-note[hidden] { display:none; }
+/* Rows below the card: white text, lines reach both edges of the panel */
+#infoBox .meta { width:calc(100% + 12px); margin:4px -6px -6px; }
+#infoBox .meta, #infoBox .meta tbody { display:block; }
+#infoBox .meta tr { display:flex; }
+#infoBox .meta td { color:#fff; border-bottom-color:rgba(255,255,255,.35); }
+#infoBox .meta tr:last-child td { border-bottom:0; }
+#infoBox .meta td:first-child { flex:none; width:auto; padding-left:20px; padding-right:12px; }
+#infoBox .meta td:last-child { flex:1 1 0; min-width:0; padding-right:20px; }
+#infoBox .meta:has(tbody:empty) { display:none; }
 
 /* Photo on the left, three-dot menu in the right corner */
 .info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
@@ -343,7 +335,7 @@ a { color:var(--blue); }
     .side-stack > .side { position:static; flex:none; align-self:stretch; width:100%; max-height:none; overflow:visible; }   /* both panels use the full column width */
 
     /* Slightly more compact so both fit on screen */
-    .side-ov .meta td { padding:6px 0; }
+    .side-stack .meta td { padding-top:6px; padding-bottom:6px; }
 
     .filter-row { grid-template-columns:1fr 1fr; }
 }
@@ -416,9 +408,8 @@ a { color:var(--blue); }
         </div>
         <h3 id="infoName"></h3>
         <div class="info-sub" id="infoSub"></div>
-        <table class="meta"><tbody id="infoMeta"></tbody></table>
         </div>
-        <div class="info-note" id="infoNote" hidden><strong>Remarks</strong><span id="infoRemarks"></span></div>
+        <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
 
     </aside>
@@ -832,7 +823,7 @@ $(document).ready(function () {
         if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill me-1"></i>SPG';
         if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill me-1"></i>MFA';
         if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill me-1"></i>Undecided';
-        return 'No status';
+        return '—';
     }
 
     /* ── Overview: total residents + voting status of the listed residents ── */
@@ -870,7 +861,6 @@ $(document).ready(function () {
             $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text(isLoading ? '' : 'No resident selected');
             $('#infoMeta, #infoSub').empty();
-            $('#infoNote').prop('hidden', true);
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
         }
@@ -887,16 +877,15 @@ $(document).ready(function () {
 
         const rows = [
             ['Birthdate', bdayHtml],
-            ['Voting Status', '<span class="info-badge">' + voterHtml(p) + '</span>']
+            ['Voting Status', voterHtml(p)]
         ];
         if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
         if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
+        if (remarks) rows.push(['Remarks', esc(remarks)]);
 
         $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
         $('#infoName').text(buildName(p));
         $('#infoSub').text(formatAddress(p));
-        $('#infoRemarks').text(remarks || 'No remarks for this resident.');
-        $('#infoNote').prop('hidden', false);
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
 
