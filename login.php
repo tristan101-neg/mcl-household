@@ -202,7 +202,25 @@ a.pat.news:hover { border-color:var(--blue); }
 .login-spinner { display:block; width:18px; height:18px; border:2px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%; animation:loginSpin .7s linear infinite; }
 @keyframes loginSpin { to { transform:rotate(360deg); } }
 @media (max-width:575px) { .btn-close-modal, .btn-submit { flex:1; } }
-.success-popup { border-radius:0 !important; }
+
+/* ===== Alerts: same layout as the login box (title bar, message, footer button) ===== */
+.swal2-container.lg-alert-wrap { padding:16px; background:#00000066 !important; }
+.swal2-popup.lg-alert { width:400px; max-width:100%; padding:0; display:flex; flex-direction:column; align-items:stretch; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:0; box-shadow:0 20px 50px rgba(30,30,30,.2); font-family:var(--font); overflow:hidden; }
+.lg-alert .swal2-title.lg-alert-title { height:52px; margin:0; padding:0 56px 0 20px; display:flex !important; align-items:center; justify-content:flex-start; border-bottom:1px solid var(--line); font:700 1rem/1 var(--font); letter-spacing:.03em; text-transform:uppercase; text-align:left; color:var(--ink); }
+.lg-alert .swal2-close.lg-alert-x { position:absolute; top:7px; right:7px; width:36px; height:36px; margin:0; padding:0 0 3px; border:0; border-radius:0; background:transparent; color:var(--muted); font:1.5rem/1 var(--font); box-shadow:none; transition:background .12s,color .12s; z-index:2; }
+.lg-alert .swal2-close.lg-alert-x:hover, .lg-alert .swal2-close.lg-alert-x:focus-visible { background:var(--panel); color:var(--ink); box-shadow:none; }
+.lg-alert .swal2-html-container.lg-alert-body { margin:0; padding:20px; font:.9rem/1.5 var(--font); text-align:left; color:var(--ink); }
+.lg-alert-msg { display:flex; align-items:flex-start; gap:10px; }
+.lg-alert-msg i { flex:none; width:20px; height:20px; margin-top:1px; border-radius:50%; background:var(--red); color:#fff; font:700 .8rem/1 var(--font); display:inline-flex; align-items:center; justify-content:center; }
+.lg-alert .swal2-actions.lg-alert-btns { width:100%; margin:0; padding:14px 20px; justify-content:flex-end; border-top:1px solid var(--line); }
+.lg-alert .lg-alert-ok:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+@media (max-width:575px) {   /* phones: slides in at the bottom, like the login sheet */
+  .swal2-container.lg-alert-wrap { padding:0; grid-template-rows:auto; align-items:end; }
+  .swal2-popup.lg-alert { width:100%; align-self:end; border:0; border-top:1px solid var(--line); box-shadow:0 -12px 40px rgba(30,30,30,.25); }
+  .lg-alert .swal2-actions.lg-alert-btns { padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px)); }
+  .lg-alert .swal2-title.lg-alert-title { padding-left:16px; }
+  .lg-alert .swal2-html-container.lg-alert-body { padding:18px 16px; }
+}
 
 /* Page to open after login: tiles with icon + name, one picked (blue) */
 .lg-pages { margin-top:14px; }
@@ -516,7 +534,7 @@ function closeModal() {
 document.querySelectorAll('[data-open-login]').forEach(function(b){ b.addEventListener('click', openModal); });
 document.querySelectorAll('.btn-close-modal, .btn-close-modal-x').forEach(function(b){ b.addEventListener('click', closeModal); });
 document.getElementById('modalOverlay').addEventListener('click', function(e){ if (e.target === this) closeModal(); });
-document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !(window.Swal && Swal.isVisible())) closeModal(); });
 
 function setFieldError(id, msg) { var w = document.getElementById(id); if (!w) return; w.classList.add('has-error'); w.querySelector('.field-error-text').textContent = msg; }
 function clearFieldError(id) { var w = document.getElementById(id); if (!w) return; w.classList.remove('has-error'); w.querySelector('.field-error-text').textContent = ''; }
@@ -588,6 +606,22 @@ document.getElementById('togPass').addEventListener('click', function(){
     else { inp.type = 'password'; ico.className = 'bi bi-eye'; }
 });
 
+/* Error alert with the same look as the login box */
+function showAlert(title, message) {
+    var box = document.createElement('div'), icon = document.createElement('i'), text = document.createElement('span');
+    box.className = 'lg-alert-msg';
+    icon.textContent = '!'; icon.setAttribute('aria-hidden', 'true');
+    text.textContent = message;
+    box.appendChild(icon); box.appendChild(text);
+    return Swal.fire({
+        title: title, html: box, showCloseButton: true, confirmButtonText: 'OK',
+        buttonsStyling: false, heightAuto: false, scrollbarPadding: false,
+        position: window.matchMedia('(max-width:575px)').matches ? 'bottom' : 'center',
+        customClass: { container:'lg-alert-wrap', popup:'lg-alert', title:'lg-alert-title', closeButton:'lg-alert-x',
+                       htmlContainer:'lg-alert-body', actions:'lg-alert-btns', confirmButton:'btn-submit lg-alert-ok' }
+    });
+}
+
 document.getElementById('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var form = this, btn = document.getElementById('loginBtn');
@@ -622,12 +656,12 @@ document.getElementById('loginForm').addEventListener('submit', function (e) {
             document.getElementById('password').value = '';
             document.getElementById('password').focus();
         } else if (data.error) {
-            Swal.fire({ title:'Something went wrong', text:data.error, icon:'error', width:340, padding:'1.5rem', showConfirmButton:true, customClass:{ popup:'success-popup' } });
+            showAlert('Login failed', data.error);
         }
     })
     .catch(function () {
         resetBtn();
-        Swal.fire({ title:'Connection problem', text:'Could not reach the server. Please try again.', icon:'error', width:340, padding:'1.5rem', showConfirmButton:true, customClass:{ popup:'success-popup' } });
+        showAlert('Connection problem', 'Could not reach the server. Please try again.');
     });
 });
 </script>
