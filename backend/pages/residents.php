@@ -136,20 +136,10 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: no border; the background follows the voting status */
-#infoBox { --pad:20px; background:#fff; border:0; border-radius:2px; padding:var(--pad); margin-bottom:0; }
-/* Row lines reach both edges of the panel; the text keeps its side space */
-#infoBox .meta { width:calc(100% + 2 * var(--pad)); margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
-#infoBox .meta td:first-child { padding-left:var(--pad); }
-#infoBox .meta td:last-child { padding-right:var(--pad); }
-#infoBox .meta td { border-bottom-color:var(--line); }
-#infoBox .meta tr:last-child td { border-bottom:0; }
-/* Each row sizes itself: the value gets all the space its own label leaves,
-   so it stays on one line and wraps only when it really doesn't fit */
-#infoBox .meta, #infoBox .meta tbody { display:block; }
-#infoBox .meta tr { display:flex; }
-#infoBox .meta td:first-child { flex:none; width:auto; padding-right:12px; }
-#infoBox .meta td:last-child { flex:1 1 0; min-width:0; }
+/* Selected resident: white card inside a colored frame, remarks below the card.
+   The frame color follows the voting status. */
+#infoBox { background:#fff; border:0; border-radius:2px; padding:6px; margin-bottom:0; }
+.info-card { background:#fff; color:var(--ink); border-radius:2px; padding:12px 14px; }
 
 /* Whole panel is a dark-to-light gradient of the voting status color, with white text:
    SPG = green, MFA = red, Undecided = amber, no status = gray */
@@ -158,12 +148,14 @@ a { color:var(--blue); }
 #infoBox.vs-mfa { background:linear-gradient(135deg, #58151c, #842029, #b02a37, #dc3545); }
 #infoBox.vs-und { background:linear-gradient(135deg, #4a2303, #7a3a05, #9a4a06, #b45309); }
 #infoBox.vs-none { background:linear-gradient(135deg, #212529, #343a40, #495057, #6c757d); }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { color:#fff; }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots:hover:not(:disabled),
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { border-color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) { color:#fff; }
+
+/* Voting status badge */
+.info-badge { flex:none; padding:3px 10px; border-radius:999px; font-size:.75rem; font-weight:700; line-height:1.4; white-space:nowrap; background:#e2e3e5; color:#41464b; }
+.info-badge:empty { display:none; }
+.vs-spg .info-badge { background:#d1e7dd; color:#0f5132; }
+.vs-mfa .info-badge { background:#f8d7da; color:#842029; }
+.vs-und .info-badge { background:#fff3cd; color:#664d03; }
 
 /* Plain fields (not the login-style floating labels) */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -186,13 +178,31 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-/* Photo above the name in the info panel */
-.info-photo { width:96px; height:96px; margin-bottom:14px; border:0; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+/* Photo beside the name */
+.info-who { display:flex; align-items:center; gap:12px; }
+.info-photo { flex:none; width:72px; height:72px; border:1px solid var(--line); box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
+.info-id { flex:1 1 0; min-width:0; }
+#infoBox #infoName { margin:0; font-size:1.2rem; font-weight:600; line-height:1.25; }
+.info-sub { margin-top:4px; font-size:.8rem; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
+.info-sub:empty { display:none; }
 
-/* Photo on the left, three-dot menu in the right corner */
-.info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.act-menu { position:relative; margin-left:auto; flex:none; }
+/* Compact rows, no lines between them */
+#infoBox .meta { margin:12px 0 0; font-size:.8rem; }
+#infoBox .meta td { padding:3px 0; border:0; }
+#infoBox .meta td:first-child { color:var(--ink); font-weight:600; padding-right:12px; }
+#infoBox .meta td:last-child { color:var(--muted); }
+
+/* Remarks, below the card */
+.info-note { padding:12px 14px 10px; font-size:.82rem; line-height:1.5; }
+.info-note strong { display:block; margin-bottom:2px; font-size:.88rem; font-weight:700; }
+.info-note span { overflow-wrap:anywhere; }
+.info-note[hidden] { display:none; }
+
+/* Top line: relationship on the left, status badge and three-dot menu on the right */
+.info-top { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.info-label { flex:1 1 0; min-width:0; font-size:.82rem; line-height:1.3; color:var(--muted); text-transform:capitalize; }
+.act-menu { position:relative; margin:0 -8px 0 0; flex:none; }
 .act-dots { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:2px; background:transparent; color:var(--ink); font-size:1.1rem; line-height:1; cursor:pointer; transition:border-color .15s, color .15s; }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }   /* border only on hover or while the menu is open */
 .act-dots:disabled { opacity:.35; cursor:default; }
@@ -320,7 +330,6 @@ a { color:var(--blue); }
 /* Narrower side columns (still sticky) */
 @media (max-width:1100px) {
     .cols { grid-template-columns:minmax(0,1fr) 290px 180px; gap:28px 20px; }
-    #infoBox { --pad:16px; }
 }
 /* Tablet: list on the left, info + overview stacked and sticky on the right */
 @media (max-width:991px) {
@@ -338,9 +347,7 @@ a { color:var(--blue); }
     .side-stack > .side { position:static; flex:none; align-self:stretch; width:100%; max-height:none; overflow:visible; }   /* both panels use the full column width */
 
     /* Slightly more compact so both fit on screen */
-    .side-stack #infoBox { --pad:16px; }
-    .side-stack .info-photo { width:72px; height:72px; margin-bottom:10px; }
-    .side-stack .meta td { padding:6px 0; }
+    .side-ov .meta td { padding:6px 0; }
 
     .filter-row { grid-template-columns:1fr 1fr; }
 }
@@ -395,8 +402,10 @@ a { color:var(--blue); }
 
       <!-- Info for the selected row (defaults to the first row) -->
       <div class="box" id="infoBox">
+        <div class="info-card">
         <div class="info-top">
-            <div class="info-photo" id="infoPhoto"></div>
+            <div class="info-label" id="infoLabel"></div>
+            <span class="info-badge" id="infoBadge"></span>
             <!-- Three-dot menu: the actions show only after it is clicked -->
             <div class="act-menu" id="actRow">
                 <button type="button" class="act-btn act-dots" id="actDots" aria-label="Actions" aria-expanded="false" aria-controls="actList" disabled><i class="bi bi-three-dots-vertical"></i></button>
@@ -410,8 +419,16 @@ a { color:var(--blue); }
                 </div>
             </div>
         </div>
-        <h3 id="infoName"></h3>
+        <div class="info-who">
+            <div class="info-photo" id="infoPhoto"></div>
+            <div class="info-id">
+                <h3 id="infoName"></h3>
+                <div class="info-sub" id="infoSub"></div>
+            </div>
+        </div>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
+        </div>
+        <div class="info-note" id="infoNote" hidden><strong>Remarks</strong><span id="infoRemarks"></span></div>
       </div>
 
     </aside>
@@ -825,7 +842,7 @@ $(document).ready(function () {
         if (p.voter_status === 'Y') return '<i class="bi bi-check-circle-fill me-1"></i>SPG';
         if (p.voter_status === 'N') return '<i class="bi bi-x-circle-fill me-1"></i>MFA';
         if (p.voter_status === 'U') return '<i class="bi bi-question-circle-fill me-1"></i>Undecided';
-        return '—';
+        return 'No status';
     }
 
     /* ── Overview: total residents + voting status of the listed residents ── */
@@ -862,7 +879,8 @@ $(document).ready(function () {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text(isLoading ? '' : 'No resident selected');
-            $('#infoMeta').empty();
+            $('#infoMeta, #infoLabel, #infoBadge, #infoSub').empty();
+            $('#infoNote').prop('hidden', true);
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
         }
@@ -878,16 +896,18 @@ $(document).ready(function () {
             .filter(Boolean).map(esc).join(' : ') || '—';
 
         const rows = [
-            ['Address',   esc(formatAddress(p))],
-            ['Birthdate', bdayHtml],
-            ['Voting Status', voterHtml(p)]
+            ['Birthdate', bdayHtml]
         ];
         if (canEdit) rows.push(['Received assistance', esc(benefitCounts[p.id] || 0)]);
         if (!isHead && p.family_head) rows.splice(0, 0, ['Family head', esc(p.family_head)]);
-        if (remarks) rows.push(['Remarks', esc(remarks)]);
 
         $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56)).css('display', 'flex');
         $('#infoName').text(buildName(p));
+        $('#infoLabel').text((p.relationship || '').trim().toLowerCase() || 'Resident');
+        $('#infoBadge').html(voterHtml(p));
+        $('#infoSub').text(formatAddress(p));
+        $('#infoRemarks').text(remarks || 'No remarks for this resident.');
+        $('#infoNote').prop('hidden', false);
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
 
