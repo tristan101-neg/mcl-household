@@ -112,21 +112,10 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
-/* Selected resident: no border; the background follows the voting status */
-#infoBox { --pad:20px; background:#fff; border:0; border-radius:2px; padding:var(--pad); }
-/* Row lines reach both edges of the panel; the text keeps its side space */
-#infoBox .meta { width:calc(100% + 2 * var(--pad)); margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
-#infoBox .meta td:first-child { padding-left:var(--pad); }
-#infoBox .meta td:last-child { padding-right:var(--pad); }
-#infoBox .meta td { border-bottom-color:var(--line); }
-#infoBox .meta tr:last-child td { border-bottom:0; }
-/* Each row sizes itself: the value gets all the space its own label leaves,
-   so it stays on one line and wraps only when it really doesn't fit */
-#infoBox .meta, #infoBox .meta tbody { display:block; }
-#infoBox .meta tr { display:flex; }
-#infoBox .meta td:first-child { flex:none; width:auto; padding-right:12px; }
-#infoBox .meta td:last-child { flex:1 1 0; min-width:0; }
-
+/* Selected resident: white card with the photo, name and address; the rows sit
+   below it on the panel color, which follows the voting status. */
+#infoBox { background:#fff; border:0; border-radius:2px; padding:6px; }
+.info-card { background:#fff; color:var(--ink); border-radius:2px; padding:14px; }
 
 /* Whole panel is a dark-to-light gradient of the voting status color, with white text:
    SPG = green, MFA = red, Undecided = amber, no status = gray */
@@ -135,12 +124,7 @@ a { color:var(--blue); }
 #infoBox.vs-mfa { background:linear-gradient(135deg, #58151c, #842029, #b02a37, #dc3545); }
 #infoBox.vs-und { background:linear-gradient(135deg, #4a2303, #7a3a05, #9a4a06, #b45309); }
 #infoBox.vs-none { background:linear-gradient(135deg, #212529, #343a40, #495057, #6c757d); }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none),
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { color:#fff; }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .meta td { border-bottom-color:rgba(255,255,255,.35); }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots { color:#fff; }
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots:hover:not(:disabled),
-#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) .act-dots[aria-expanded="true"] { border-color:#fff; }
+#infoBox:is(.vs-spg, .vs-mfa, .vs-und, .vs-none) { color:#fff; }
 
 /* Plain fields */
 .f-g { margin-bottom:14px; text-align:left; }
@@ -163,8 +147,22 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-.info-photo { width:96px; height:96px; margin-bottom:14px; border:0; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid var(--line); box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
+
+#infoBox #infoName { margin:0; }
+.info-sub { margin-top:4px; font-size:.8rem; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
+.info-sub:empty { display:none; }
+
+/* Rows below the card: white text, lines reach both edges of the panel */
+#infoBox .meta { width:calc(100% + 12px); margin:4px -6px -6px; }
+#infoBox .meta, #infoBox .meta tbody { display:block; }
+#infoBox .meta tr { display:flex; }
+#infoBox .meta td { color:#fff; border-bottom-color:rgba(255,255,255,.35); }
+#infoBox .meta tr:last-child td { border-bottom:0; }
+#infoBox .meta td:first-child { flex:none; width:auto; padding-left:20px; padding-right:12px; }
+#infoBox .meta td:last-child { flex:1 1 0; min-width:0; padding-right:20px; }
+#infoBox .meta:has(tbody:empty) { display:none; }
 
 /* Photo on the left, three-dot menu in the right corner */
 .info-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
@@ -213,7 +211,6 @@ a { color:var(--blue); }
 /* Narrower side column (still sticky) */
 @media (max-width:1100px) {
     .cols { grid-template-columns:minmax(0,1fr) 290px 180px; gap:28px 20px; }
-    #infoBox { --pad:16px; }
 }
 /* Tablet: list on the left, info + overview stacked and sticky on the right */
 @media (max-width:991px) {
@@ -231,7 +228,6 @@ a { color:var(--blue); }
     .filter-row { grid-template-columns:1fr 1fr; }
 
     /* Slightly more compact so both fit on screen */
-    #infoBox { --pad:16px; }
     #infoBox .info-photo { width:72px; height:72px; margin-bottom:10px; }
     .side-stack .meta td { padding:6px 0; }
 }
@@ -282,6 +278,7 @@ a { color:var(--blue); }
     <!-- ===== MIDDLE: selected resident ===== -->
     <aside class="side">
       <div class="box" id="infoBox">
+        <div class="info-card">
         <div class="info-top">
             <div class="info-photo" id="infoPhoto"></div>
             <!-- Three-dot menu: the actions show only after it is clicked -->
@@ -296,6 +293,8 @@ a { color:var(--blue); }
             </div>
         </div>
         <h3 id="infoName"></h3>
+        <div class="info-sub" id="infoSub"></div>
+        </div>
         <table class="meta"><tbody id="infoMeta"></tbody></table>
       </div>
     </aside>
@@ -718,7 +717,7 @@ $(document).ready(function () {
             toggleActions(false);
             $('#infoPhoto').empty().css('display', 'none');
             $('#infoName').text('No resident selected');
-            $('#infoMeta').empty();
+            $('#infoMeta, #infoSub').empty();
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             $('#actRow .deleteHouseholdBtn').hide();
             return;
@@ -734,7 +733,6 @@ $(document).ready(function () {
 
         const rows = [
             ['Members',      esc(membersOf(p) ?? '—')],   // people in this household
-            ['Address',      esc(formatAddress(p))],
             ['Birthday',     esc(formatBirthday(p.birthday) || '—')],
             ['Occupation',   esc(occ || '—')],
             ['Voting Status', voterHtml(p)]
@@ -744,6 +742,7 @@ $(document).ready(function () {
 
         $('#infoPhoto').html(buildPhotoImg(p, getInitials(p), 56, 240, true)).css('display', 'flex');
         $('#infoName').text(buildName(p));
+        $('#infoSub').text(formatAddress(p));
         $('#infoMeta').html(rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''));
     }
 
