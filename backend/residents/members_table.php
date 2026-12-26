@@ -76,6 +76,20 @@ if (!$relOptions) {
     $relOptions = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Sibling', 'Grandparent', 'Grandchild', 'Other'];
 }
 ?>
+<style>
+/* iPad and laptop screens: the window uses 90% of the screen width.
+   Phones and large desktop monitors keep the normal size. */
+@media (min-width:768px) and (max-width:1600px) {
+    #membersModal .modal-dialog { width:90%; max-width:90%; margin-left:auto; margin-right:auto; }
+}
+
+/* Leave Blank: gray outline, blue on hover. While turned on it is red and says "Change".
+   !important keeps the site-wide button styles from overriding these colors. */
+#oldHeadBlankBtn { min-width:122px; }
+#oldHeadBlankBtn:hover, #oldHeadBlankBtn:focus-visible { background:#2631fd !important; border-color:#2631fd !important; color:#fff !important; }
+#oldHeadBlankBtn[aria-pressed="true"] { background:#f11616 !important; border-color:#f11616 !important; color:#fff !important; }
+#oldHeadBlankBtn[aria-pressed="true"]:hover { background:#c90f0f !important; border-color:#c90f0f !important; }
+</style>
 <div class="modal-header" style="background:#fff;border-bottom:1px solid #dee2e6;">
     <h5 class="modal-title">Household Members</h5>
     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -183,13 +197,13 @@ if (!$relOptions) {
         });
     });
 
-    // "Leave Blank" turns on/off; picking a relationship turns it off
+    // "Leave Blank" turns it on, "Change" turns it off; picking a relationship turns it off
     function setBlank(on) {
         leaveBlank = on;
         if (on) oldRel.value = '';
         oldRel.options[0].textContent = on ? '— Blank (no relationship) —' : '— Select —';
-        blankBtn.classList.toggle('btn-primary', on);
-        blankBtn.classList.toggle('btn-outline-secondary', !on);
+        blankBtn.textContent = on ? 'Change' : 'Leave Blank';
+        blankBtn.title = on ? 'Pick a relationship instead' : 'Save the current head with an empty relationship';
         blankBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     if (blankBtn && oldRel) {
