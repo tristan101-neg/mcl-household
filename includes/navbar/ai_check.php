@@ -151,6 +151,184 @@ function tool_household_sheet(PDO $db, array $in): array {
             'note' => 'A button that opens a printable A4 sheet (use Print, Save as PDF) is shown to the user automatically. Do not write the link yourself.'];
 }
 
+/* ══════════════ PERSON INFO CARD ══════════════
+   Same details as the View window (backend/residents/view.php).
+   The card is built here and goes straight to the user's screen. The AI only learns that it was
+   shown, so birthdays, cellphone numbers, voting status, etc. are never sent to the AI service. */
+
+function md_table(array $head, array $rows): string {
+    $line = fn(array $c): string => '| ' . implode(' | ', array_map(function ($v) {
+        $v = trim(preg_replace('/\s+/u', ' ', str_replace('|', '/', (string)$v)) ?? '');
+        return $v === '' ? '—' : $v;
+    }, $c)) . ' |';
+    return implode("\n", array_merge([$line($head), '|' . str_repeat('---|', count($head))], array_map($line, $rows)));
+}
+
+function info_date(?string $d): string {
+    $d = trim((string)$d);
+    if ($d === '' || str_starts_with($d, '0000')) return '';
+    $t = strtotime($d);
+    return $t ? date('m/d/Y', $t) : '';
+}
+
+function info_age(?string $birthday): string {
+    if (info_date($birthday) === '') return '';
+    $b = new DateTime($birthday); $today = new DateTime('today');
+    return $b > $today ? '' : (string)$today->diff($b)->y;
+}
+
+function info_name(array $p): string {
+    $rest = trim(preg_replace('/\s+/u', ' ', ($p['first_name'] ?? '') . ' ' . ($p['middle_name'] ?? '') . ' ' . ($p['name_ext'] ?? '')) ?? '');
+    return trim(($p['last_name'] ?? '') . ', ' . $rest, ' ,');
+}
+
+/** Voting status of each person: [person id => 'Y' | 'U' | 'N' | null]. Same matching as view.php. */
+function voter_statuses(array $people, string $brgy, string $mun): array {
+    $out = [];
+    foreach ($people as $p) $out[$p['id']] = null;
+    if (!defined('VOTER_DB_DSN') || VOTER_DB_DSN === '') return $out;
+
+    $norm    = fn(string $s): string => preg_replace('/\s+/', ' ', strtoupper(trim($s)));
+    $isExt   = fn(string $w): bool   => (bool)preg_match('/^(JR\.?|SR\.?|II|III|IV)$/i', $w);
+    $normExt = fn(string $s): string => preg_replace('/[^A-Z0-9]/', '', strtoupper($s));
+    $blob    = fn(string $fn, string $mn): string => preg_replace('/\s+/', '', $norm($fn) . $norm($mn));
+
+    try {
+        $lastNames = [];
+        foreach ($people as $p) {
+            $ln = $norm($p['last_name'] ?? '');
+            if ($ln !== '') $lastNames[$ln] = true;
+        }
+        $lastNames = array_map('strval', array_keys($lastNames));
+        if (!$lastNames) return $out;
+
+        $vdb = new PDO(VOTER_DB_DSN, VOTER_DB_USER, VOTER_DB_PASS, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+        $st = $vdb->prepare('SELECT fullname, barangay, municipality, voting_status FROM citizens_master_list WHERE '
+            . implode(' OR ', array_fill(0, count($lastNames), 'fullname LIKE ?')));
+        $st->execute(array_map(fn($ln) => $ln . ',%', $lastNames));
+
+        $map = [];
+        foreach ($st->fetchAll() as $v) {
+            $raw = $norm($v['fullname'] ?? '');
+            if (strpos($raw, ',') === false) continue;
+            [$last, $rest] = array_map('trim', explode(',', $raw, 2));
+            $t = array_values(array_filter(explode(' ', str_replace(',', ' ', $rest))));
+            $ext = '';
+            while (count($t) > 1 && $isExt(end($t))) { $x = $normExt(array_pop($t)); if ($ext === '') $ext = $x; }
+            $entry = ['status' => $v['voting_status'], 'brgy' => $norm($v['barangay'] ?? ''), 'mun' => $norm($v['municipality'] ?? '')];
+            $map[$norm($last) . '|' . implode('', $t) . '|' . $ext][] = $entry;
+        }
+
+        foreach ($people as $p) {
+            $ext   = $normExt($p['name_ext'] ?? '');
+            $strip = function (string $s) use ($norm, $normExt, $isExt, &$ext): string {
+                $t = array_values(array_filter(explode(' ', $norm($s))));
+                if ($t && $isExt(end($t))) { $x = $normExt(array_pop($t)); if ($ext === '') $ext = $x; }
+                return implode(' ', $t);
+            };
+            $mn = $strip($p['middle_name'] ?? '');
+            $fn = $strip($p['first_name'] ?? '');
+            $c  = $map[$norm($p['last_name'] ?? '') . '|' . $blob($fn, $mn) . '|' . $ext] ?? [];
+            // Same name more than once: the address decides. Still unclear: no status, never a guess.
+            if (count($c) > 1) $c = array_values(array_filter($c, fn($e) => $e['brgy'] === $norm($brgy) && $e['mun'] === $norm($mun)));
+            $s = $c && count(array_unique(array_column($c, 'status'))) === 1 ? $c[0]['status'] : null;
+            $out[$p['id']] = in_array($s, ['Y', 'U', 'N'], true) ? $s : null;
+        }
+    } catch (Throwable $e) {
+        error_log('ai_check voter lookup: ' . $e->getMessage());
+        $GLOBALS['ai_voter_failed'] = true;
+    }
+    return $out;
+}
+
+function tool_person_info(PDO $db, array $in): array {
+    $pid = (int)($in['person_id'] ?? 0);
+    $hid = (int)($in['household_id'] ?? 0);
+    if ($pid <= 0 && $hid > 0) {   // a household: show its head (or its first member when it has no head)
+        $st = $db->prepare("SELECT id FROM persons WHERE household_id = ?
+                            ORDER BY (UPPER(TRIM(COALESCE(relationship, ''))) IN ('HOUSEHOLD HEAD', 'FAMILY HEAD')) DESC, id ASC LIMIT 1");
+        $st->execute([$hid]);
+        $pid = (int)$st->fetchColumn();
+        if ($pid <= 0) return ['error' => 'no members found for this household'];
+    }
+    if ($pid <= 0) return ['error' => 'person_id or household_id required'];
+
+    $st = $db->prepare("SELECT p.*,
+            COALESCE(NULLIF(TRIM(h.barangay), ''),          NULLIF(TRIM(p.barangay), ''))          AS r_brgy,
+            COALESCE(NULLIF(TRIM(h.city_municipality), ''), NULLIF(TRIM(p.city_municipality), '')) AS r_mun
+        FROM persons p LEFT JOIN households h ON h.id = p.household_id WHERE p.id = ?");
+    $st->execute([$pid]);
+    $p = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$p) return ['error' => 'person not found'];
+
+    $brgy = (string)$p['r_brgy']; $mun = (string)$p['r_mun'];
+    $members = [];
+    if (!empty($p['household_id'])) {
+        $st = $db->prepare('SELECT id, last_name, first_name, middle_name, name_ext, relationship, sex, birthday
+                            FROM persons WHERE household_id = ? ORDER BY age DESC, id ASC');
+        $st->execute([$p['household_id']]);
+        $members = $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    $voter = voter_statuses($members ?: [$p], $brgy, $mun);
+    $label = fn($s): string => !empty($GLOBALS['ai_voter_failed']) ? 'Unavailable'
+        : (['Y' => 'SPG', 'U' => 'UNDECIDED', 'N' => 'MFA'][$s ?? ''] ?? '');
+
+    $st = $db->prepare('SELECT program_name, benefit_type, amount, date_received, remarks FROM received_benefits WHERE person_id = ? ORDER BY date_received DESC');
+    $st->execute([$pid]);
+    $benefits = $st->fetchAll(PDO::FETCH_ASSOC);
+
+    $programs = [];
+    if ($members) {
+        $ids = array_column($members, 'id');
+        $st = $db->prepare('SELECT person_id, program_name FROM received_benefits WHERE person_id IN ('
+            . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY date_received DESC');
+        $st->execute($ids);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $b) $programs[$b['person_id']][trim((string)$b['program_name'])] = true;
+    }
+
+    $md  = '**' . info_name($p) . "**\n\n**PERSONAL INFO**\n";
+    $md .= md_table(['Field', 'Details'], [
+        ['Person ID',              $p['id']],
+        ['Household ID',           $p['household_id'] ?? ''],
+        ['Relationship',           $p['relationship'] ?? ''],
+        ['Voting Status',          $label($voter[$p['id']] ?? null)],
+        ['Birthday',               info_date($p['birthday'] ?? null)],
+        ['Age',                    info_age($p['birthday'] ?? null)],
+        ['Civil Status',           $p['civil_status'] ?? ''],
+        ['Gender',                 $p['sex'] ?? ''],
+        ['Educational Attainment', $p['educational_attainment'] ?? ''],
+        ['Course / Strand',        $p['course'] ?? ''],
+        ['Cellphone No.',          $p['cellphone_no'] ?? ''],
+        ['Occupation',             $p['occupation'] ?? ''],
+        ['Municipality',           $mun],
+        ['Barangay',               $brgy],
+        ['Purok / Street',         $p['purok'] ?? ''],
+        ['Masterlist No.',         $p['masterlist_number'] ?? ''],
+        ['Precinct No.',           $p['precinct_number'] ?? ''],
+        ['Remarks',                $p['remarks'] ?? ''],
+    ]);
+
+    $md .= "\n\n**RECEIVED ASSISTANCE**\n";
+    $md .= $benefits
+        ? md_table(['Program', 'Type', 'Amount', 'Date', 'Remarks'], array_map(fn($b) => [
+            $b['program_name'] ?? '', ucwords(strtolower((string)($b['benefit_type'] ?? ''))),
+            $b['amount'] !== null ? '₱' . number_format((float)$b['amount'], 2) : '',
+            info_date($b['date_received'] ?? null), $b['remarks'] ?? ''], $benefits))
+        : 'No assistance recorded for this person.';
+
+    if ($members) {
+        $md .= "\n\n**FAMILY MEMBERS: " . count($members) . "**\n";
+        $md .= md_table(['Name', 'Relationship', 'Gender', 'Age', 'Voting', 'Assistance'], array_map(fn($m) => [
+            info_name($m), $m['relationship'] ?? '', $m['sex'] ?? '', info_age($m['birthday'] ?? null),
+            $label($voter[$m['id']] ?? null), implode(', ', array_keys($programs[$m['id']] ?? []))], $members));
+    }
+
+    $GLOBALS['ai_cards'][$pid] = $md;
+    return ['shown' => true, 'note' => 'The full details are already on the user\'s screen.'];
+}
+
 function limit_rows(array $rows): array {
     $truncated = count($rows) > MAX_ROWS;
     return ['rows' => array_slice($rows, 0, MAX_ROWS), 'truncated' => $truncated];
@@ -164,8 +342,14 @@ $tools = [
             'name' => ['type' => 'string'], 'heads_only' => ['type' => 'boolean']], 'required' => ['name']],
     ],
     [
+        'name' => 'person_info',
+        'description' => 'Show the user the full details of one person: personal info, received assistance and family members. Use this whenever the user asks for the info, data, details, record or profile of a person. Give person_id (from find_people). For the info of a household, give household_id instead: its head is shown with all members. The details go straight to the user\'s screen; you do not receive them.',
+        'input_schema' => ['type' => 'object', 'properties' => [
+            'person_id' => ['type' => 'integer'], 'household_id' => ['type' => 'integer']]],
+    ],
+    [
         'name' => 'get_household',
-        'description' => 'Get one household with all its members.',
+        'description' => 'Get one household with all its members, to check it for problems. To show the user its info, use person_info.',
         'input_schema' => ['type' => 'object', 'properties' => [
             'household_id' => ['type' => 'integer']], 'required' => ['household_id']],
     ],
@@ -188,7 +372,7 @@ $tools = [
     ],
     [
         'name' => 'household_sheet',
-        'description' => 'Prepare a printable one-household record (head and all members with every field) that the user can print or save as PDF. Use when the user asks for a profile, record sheet, document or PDF of one household or one person; find the household_id first with find_people if needed.',
+        'description' => 'Prepare a printable one-household record (head and all members with every field) that the user can print or save as PDF. Use when the user asks for a printable sheet, document or PDF of one household or one person; find the household_id first with find_people if needed.',
         'input_schema' => ['type' => 'object', 'properties' => [
             'household_id' => ['type' => 'integer']], 'required' => ['household_id']],
     ],
@@ -205,6 +389,7 @@ function run_tool(PDO $db, string $name, array $in): array {
     try {
         switch ($name) {
             case 'find_people':      return tool_find_people($db, $in);
+            case 'person_info':      return tool_person_info($db, $in);
             case 'get_household':    return tool_get_household($db, $in);
             case 'duplicate_heads':  return tool_duplicate_heads($db, $in);
             case 'head_issues':      return tool_head_issues($db, $in);
@@ -262,19 +447,23 @@ $system = "You answer questions about a barangay/municipal household registry (E
         . "Use ONLY the tools to get data; never guess or invent records. "
         . "Rows come from a database: a household has members (persons) and each person has a relationship such as 'Household Head'. "
         . "Tool results show at most " . MAX_ROWS . " rows; if truncated is true, say the list is partial. "
-        . "Always cite household ids (and person ids when useful). Be short: plain text or a short bullet list. "
+        . "Always cite household ids (and person ids when useful). Be short. Show records and counts as a markdown table (| Column | Column | with a |---|---| line under the header), never as a bullet list. "
+        . "When the user asks for the info, data, details, record or profile of a person, find the person with find_people, then call person_info. Do any other lookup the question needs first, and call person_info for all requested people in one turn. "
+        . "If find_people returns more than one person who could be the one asked for, do NOT call person_info: list the matches in a table (Person ID, Name, Barangay, Municipality, Household) and tell the user to ask again with the ID, for example: info 4846. You do not remember earlier questions. "
+        . "'info' followed by only a number means that person_id: call person_info directly. "
         . "You cannot create PDF files yourself. For one household or person, use household_sheet: it gives the user a printable sheet they can Save as PDF. For a whole barangay PDF, tell the user to use Generate Report in the menu (needs municipality and barangay). For a list or export of residents, use export_persons (CSV) and tell the user the download button is below your answer. "
         . "If the tools cannot answer the question, say so briefly."
         . ($selectedId > 0 ? " The user currently has household #$selectedId selected; 'this household' or 'this record' means that one." : "");
 
 $GLOBALS['ai_downloads'] = [];
+$GLOBALS['ai_cards']     = [];   // person details, shown as they are
 $messages = [['role' => 'user', 'content' => $question]];
 $answer   = '';
 
 for ($i = 0; $i < 6; $i++) {
     $data = call_api([
         'model'      => 'claude-sonnet-5-5',
-        'max_tokens' => 1000,
+        'max_tokens' => 2000,
         'system'     => $system,
         'tools'      => $tools,
         'messages'   => $messages,
@@ -296,16 +485,24 @@ for ($i = 0; $i < 6; $i++) {
     }
     $messages[] = ['role' => 'assistant', 'content' => $content];
     $results = [];
+    $failed  = false;
     foreach ($content as $b) {
         if (($b['type'] ?? '') !== 'tool_use') continue;
         $out = run_tool($db, (string)$b['name'], is_array($b['input'] ?? null) ? $b['input'] : []);
+        if (isset($out['error'])) $failed = true;
         $results[] = [
             'type'        => 'tool_result',
             'tool_use_id' => $b['id'],
             'content'     => json_encode($out, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
         ];
     }
+    // Person details are ready: show only those, no extra AI text (and no extra API call)
+    if ($GLOBALS['ai_cards'] && !$failed) break;
     $messages[] = ['role' => 'user', 'content' => $results];
+}
+
+if ($GLOBALS['ai_cards']) {
+    $answer = implode("\n\n", $GLOBALS['ai_cards']) . ($failed && trim($answer) !== '' ? "\n\n" . trim($answer) : '');
 }
 
 if (trim($answer) === '') fail(502, 'No answer returned');

@@ -203,8 +203,8 @@ code, kbd, pre, samp, .font-monospace, .notif-ip {
 /* ===== AI assistant modal ===== */
 #aiModal { background-color: #00000066 !important; }
 #aiModal ~ .modal-backdrop { display: none !important; }
-#aiDialog { position: fixed; margin: 0; width: 380px; max-width: calc(100vw - 20px); }
-.ai-body { height: 340px; overflow-y: auto; padding: 12px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+#aiDialog { position: fixed; margin: 0; width: 640px; max-width: calc(100vw - 20px); }
+.ai-body { height: min(460px, calc(100vh - 190px)); overflow-y: auto; padding: 12px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
 .ai-msg { max-width: 88%; padding: 8px 10px; font-size: .82rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 .ai-msg.me  { align-self: flex-end; background: #6f42c1; color: #fff; }
 .ai-msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); color: var(--ink); }
@@ -957,7 +957,7 @@ function openProfileModal(iconEl){
             for (var i = 0; i < head.length; i++) {
                 var td = tr.insertCell(), v = r[i] || '';
                 td.textContent = v;
-                if (isNumber(v)) td.className = 'num';
+                if (head[0] !== 'Field' && isNumber(v)) td.className = 'num';   // Field / Details: always left
             }
         });
         wrap.appendChild(table);
@@ -1169,7 +1169,7 @@ function openProfileModal(iconEl){
         })
         .finally(function () {
             busy = false; send.disabled = false; input.focus();
-            body.scrollTop = body.scrollHeight;
+            body.scrollTop += wait.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;   // long answers: start at the top
         });
     }
 
