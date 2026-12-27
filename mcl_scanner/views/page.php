@@ -8,7 +8,7 @@ defined('MCL_APP') || exit;   // part of mcl_scanner/index.php — not opened on
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f11616">
 <meta name="mobile-web-app-capable" content="yes">
-<title>MCL Cares — QR Scanner</title>
+<title>MCL Cares</title>
 <link rel="icon" type="image/png" href="<?= HH_URL ?>/assets/logo/mcl-cares-lg.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,7 +33,7 @@ defined('MCL_APP') || exit;   // part of mcl_scanner/index.php — not opened on
 <nav class="bnav" id="bnav" aria-label="Main">
     <button type="button" id="dbBtn" data-tab="dash"><i class="bi bi-house-door"></i>Home</button>
     <button type="button" id="dbSearch"><i class="bi bi-search"></i>Search</button>
-    <button type="button" id="dbScan" class="scan" data-tab="scan" aria-label="Scan QR"><i class="bi bi-qr-code-scan"></i>Scan</button>
+    <button type="button" id="dbScan" class="scan" data-tab="scan" aria-label="Scan QR"><i class="bi bi-qr-code-scan"></i></button>
     <button type="button" id="dbEdit"<?= in_array($_SESSION['role'] ?? '', MCL_EDIT_ROLES, true) ? '' : ' style="visibility:hidden" tabindex="-1" aria-hidden="true"' ?>><i class="bi bi-pencil-square"></i>Edit</button>
     <button type="button" id="scOut"><i class="bi bi-box-arrow-right"></i>Sign out</button>
 </nav>

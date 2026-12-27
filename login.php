@@ -168,12 +168,13 @@ a.pat.news:hover { border-color:var(--blue); }
 .modal-overlay.open { opacity:1; pointer-events:all; }
 .modal-box { width:400px; max-width:100%; max-height:calc(100vh - 32px); overflow-y:auto; background:#fff; border:1px solid var(--line); box-shadow:0 20px 50px rgba(30,30,30,.2); position:relative; transform:translateY(12px); transition:transform .25s ease; text-align:left; isolation:isolate; }
 .modal-overlay.open .modal-box { transform:translateY(0); }
-.lg-head { height:52px; padding:0 8px 0 20px; display:flex; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid var(--line); }
+.lg-head { height:52px; padding:0 0 0 20px; display:flex; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid var(--line); }
 .lg-head-title { display:flex; align-items:center; gap:10px; min-width:0; }
 .lg-head-title img { height:28px; width:auto; display:block; }
 .modal-title { font-family:var(--font); font-weight:700; font-size:1rem; letter-spacing:.03em; text-transform:uppercase; line-height:1; color:var(--ink); margin:0; }
-.lg-x { width:36px; height:36px; border:0; background:transparent; color:var(--muted); font-size:1.5rem; line-height:1; cursor:pointer; padding:0 0 3px; transition:background .12s,color .12s; }
-.lg-x:hover, .lg-x:focus-visible { background:var(--panel); color:var(--ink); outline:none; }
+/* Flat close button: fills the right corner, red on hover (same as the View and Edit modals) */
+.lg-x { flex:none; align-self:stretch; width:52px; margin:0; padding:0; display:flex; align-items:center; justify-content:center; border:0; border-radius:0; background:transparent; color:var(--ink); font-size:1rem; line-height:1; cursor:pointer; transition:background .12s,color .12s; }
+.lg-x:hover, .lg-x:focus-visible { background:var(--red); color:#fff; outline:none; }
 .modal-form-inner { padding:18px 20px 20px; }
 .lg-sub { font-size:.85rem; color:var(--muted); margin:0 0 16px; }
 .field-g { margin-bottom:14px; text-align:left; }
@@ -207,8 +208,8 @@ a.pat.news:hover { border-color:var(--blue); }
 .swal2-container.lg-alert-wrap { padding:16px; background:#00000066 !important; }
 .swal2-popup.lg-alert { width:400px; max-width:100%; padding:0; display:flex; flex-direction:column; align-items:stretch; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:0; box-shadow:0 20px 50px rgba(30,30,30,.2); font-family:var(--font); overflow:hidden; }
 .lg-alert .swal2-title.lg-alert-title { height:52px; margin:0; padding:0 56px 0 20px; display:flex !important; align-items:center; justify-content:flex-start; border-bottom:1px solid var(--line); font:700 1rem/1 var(--font); letter-spacing:.03em; text-transform:uppercase; text-align:left; color:var(--ink); }
-.lg-alert .swal2-close.lg-alert-x { position:absolute; top:7px; right:7px; width:36px; height:36px; margin:0; padding:0 0 3px; border:0; border-radius:0; background:transparent; color:var(--muted); font:1.5rem/1 var(--font); box-shadow:none; transition:background .12s,color .12s; z-index:2; }
-.lg-alert .swal2-close.lg-alert-x:hover, .lg-alert .swal2-close.lg-alert-x:focus-visible { background:var(--panel); color:var(--ink); box-shadow:none; }
+.lg-alert .swal2-close.lg-alert-x { position:absolute; top:0; right:0; width:52px; height:51px; margin:0; padding:0; display:flex; align-items:center; justify-content:center; border:0; border-radius:0; background:transparent; color:var(--ink); font:1rem/1 var(--font); box-shadow:none; transition:background .12s,color .12s; z-index:2; }
+.lg-alert .swal2-close.lg-alert-x:hover, .lg-alert .swal2-close.lg-alert-x:focus-visible { background:var(--red); color:#fff; box-shadow:none; }
 .lg-alert .swal2-html-container.lg-alert-body { margin:0; padding:20px; font:.9rem/1.5 var(--font); text-align:left; color:var(--ink); }
 .lg-alert-msg { display:flex; align-items:flex-start; gap:10px; }
 .lg-alert-msg i { flex:none; width:20px; height:20px; margin-top:1px; border-radius:50%; background:var(--red); color:#fff; font:700 .8rem/1 var(--font); display:inline-flex; align-items:center; justify-content:center; }
@@ -264,8 +265,9 @@ a.pat.news:hover { border-color:var(--blue); }
                max-height:calc(var(--vvh, 100dvh) - 12px); transform:translateY(100%); display:flex; flex-direction:column; overflow:hidden; }
   .modal-overlay.open .modal-box { transform:translateY(0); }
   .modal-box::before { content:''; position:absolute; top:6px; left:50%; width:40px; height:4px; margin-left:-20px; border-radius:2px; background:#d0d0d4; }
-  .lg-head { flex:none; height:58px; padding:6px 6px 0 16px; }
-  .lg-x { width:44px; height:44px; font-size:1.7rem; }
+  .lg-head { flex:none; height:58px; padding:0 0 0 16px; }
+  .lg-head-title { padding-top:6px; }
+  .lg-x { width:58px; font-size:1.1rem; }
   #panePassword, #loginForm { display:flex; flex-direction:column; min-height:0; flex:1; }
   .modal-form-inner { flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:16px 16px 18px; }
   /* 16px text: phones don't zoom in when a field is tapped */
@@ -465,7 +467,7 @@ a.pat.news:hover { border-color:var(--blue); }
                 <img src="assets/logo/mcl-cares-lg.png" alt="MCL Logo">
                 <h2 class="modal-title" id="loginTitle">Login</h2>
             </div>
-            <button type="button" class="lg-x btn-close-modal-x" aria-label="Close">&times;</button>
+            <button type="button" class="lg-x btn-close-modal-x" aria-label="Close"><i class="bi bi-x-lg"></i></button>
         </div>
         <div id="panePassword">
             <form method="POST" action="login_process.php" id="loginForm" novalidate>
@@ -614,7 +616,7 @@ function showAlert(title, message) {
     text.textContent = message;
     box.appendChild(icon); box.appendChild(text);
     return Swal.fire({
-        title: title, html: box, showCloseButton: true, confirmButtonText: 'OK',
+        title: title, html: box, showCloseButton: true, closeButtonHtml: '<i class="bi bi-x-lg"></i>', confirmButtonText: 'OK',
         buttonsStyling: false, heightAuto: false, scrollbarPadding: false,
         position: window.matchMedia('(max-width:575px)').matches ? 'bottom' : 'center',
         customClass: { container:'lg-alert-wrap', popup:'lg-alert', title:'lg-alert-title', closeButton:'lg-alert-x',

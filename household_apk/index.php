@@ -8,13 +8,14 @@
  *                     encoders / admins can add households and members, edit residents and give assistance
  *                     (saved by the website's own /backend/residents/add.php and /backend/assistance/received.php,
  *                      so the same rules and audit log apply)
+ *                     House Location: pin + photo of a house, saved by /backend/pages/map_editor.php
  *  - ?logout=1      → signs out (same as /logout.php) and opens https://household.mclcares.com/
  *  - ?api=…         → JSON for the app (read only) — api/<name>.php
  * It also sets the "hh_app" cookie, so the QR scanner knows it runs inside the app.
  *
  *   inc/helpers.php   shared PHP helpers (names, ages, photos, voter match, photo upload)
  *   inc/api.php       ?api=… → api/<name>.php (meta, news, stats, residents, person, households,
- *                     household, heads, lookup, assistance, photo)
+ *                     household, heads, lookup, assistance, photo, locations, location)
  *   views/app.php     the app page        assets/app.css, assets/app.js
  *   views/login.php   the sign-in page    assets/login.css, assets/login.js
  */
@@ -79,6 +80,8 @@ if (isset($_GET['api'])) apk_api((string)$_GET['api']);
 if (!empty($_SESSION['user_id'])) {
     if (isset($_GET['check'])) { header('Location: ' . APK_HOME); exit; }   // used by the sign-in page when the app comes back to the front
     $canEdit  = in_array($_SESSION['role'] ?? '', ['encoder', 'admin'], true);
+    // House locations are saved by the website's Map Editor, which asks for this key
+    if ($canEdit && empty($_SESSION['map_token'])) $_SESSION['map_token'] = bin2hex(random_bytes(16));
     $userName = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? '')) ?: (string)($_SESSION['username'] ?? '');
     require __DIR__ . '/views/app.php';
     exit;

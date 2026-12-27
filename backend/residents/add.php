@@ -621,13 +621,14 @@ $courseList     = getListOptions('course');
 /* Household head: picker button + picked head card */
 #openHeadPickerBtn { width:100%; height:var(--cell); margin:0; padding:0 12px; border:1px solid var(--cell-line); border-radius:0; background:#fff; color:var(--blue); font-size:.9rem; font-weight:600; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:border-color .15s; }
 #openHeadPickerBtn:hover, #openHeadPickerBtn:focus-visible { border-color:var(--blue); }
-#confirmed-head-card { display:none; align-items:center; gap:10px; min-height:var(--cell); padding:4px 12px 4px 6px; border:1px solid var(--cell-line); background:#fff; }
+#confirmed-head-card { display:none; align-items:center; gap:10px; min-height:var(--cell); padding:4px 6px; border:1px solid var(--cell-line); background:#fff; }
 #confirmed-head-card .ch-avatar { width:28px; height:28px; flex:none; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; background:#fff; }
 #confirmed-head-card .ch-info { flex:1; min-width:0; display:flex; align-items:baseline; gap:10px; line-height:1.3; }
 #confirmed-head-card .ch-name { flex:0 1 auto; min-width:0; font-size:.9rem; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #confirmed-head-card .ch-meta { flex:0 1 auto; min-width:0; font-size:.8rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#confirmed-head-card .ch-clear { flex:none; padding:.15rem 0; border:0; background:transparent; color:var(--blue); font-size:.85rem; font-weight:600; cursor:pointer; }
-#confirmed-head-card .ch-clear:hover { text-decoration:underline; }
+/* Change button: blue border, solid blue on hover */
+#confirmed-head-card .ch-clear { flex:none; height:28px; padding:0 14px; border:1px solid var(--blue); border-radius:2px; background:#fff; color:var(--blue); font-size:.82rem; font-weight:600; line-height:1; text-decoration:none; cursor:pointer; transition:background .15s, color .15s; }
+#confirmed-head-card .ch-clear:hover, #confirmed-head-card .ch-clear:focus-visible { background:var(--blue); color:#fff; text-decoration:none; }
 
 /* Remarks field (button that opens the editor) */
 #remarksBtn { height:auto; min-height:86px; display:flex; align-items:flex-start; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; vertical-align:top; padding-top:9px; padding-bottom:9px; cursor:pointer; }
@@ -899,9 +900,7 @@ $courseList     = getListOptions('course');
                             </div>
                         </div>
                         <?php if (!$linkedHead || $editing): ?>
-                        <button type="button" class="ch-clear" id="clear-head-btn">
-                            <i class="bi bi-arrow-repeat me-1"></i>Change
-                        </button>
+                        <button type="button" class="ch-clear" id="clear-head-btn">Change</button>
                         <?php endif; ?>
                     </div>
                 </div>

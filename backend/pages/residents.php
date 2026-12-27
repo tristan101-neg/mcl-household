@@ -195,13 +195,17 @@ a { color:var(--blue); }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }   /* border only on hover or while the menu is open */
 .act-dots:disabled { opacity:.35; cursor:default; }
 /* Double border: two lines in the same color with a small gap between them */
-.act-list { position:absolute; top:calc(100% + 9px); right:0; z-index:20; min-width:182px; padding:5px; background:#fff; border:1px solid #3b3535; outline:1px solid #3b3535; outline-offset:-6px; border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
+/* Opens beside the three dots: right side, or left when there is no room (placeActions() sets the position) */
+.side:has(#actDots[aria-expanded="true"]) { z-index:5; }   /* above the Overview column */
+.act-list { position:fixed; top:0; left:0; z-index:20; min-width:182px; padding:5px; background:#fff; border:1px solid #3b3535; outline:1px solid #3b3535; outline-offset:-6px; border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
-/* Arrow pointing up at the three dots (like the navbar popups), same white and border as the menu */
-.act-list::before { content:""; position:absolute; top:-6px; right:11px; width:12px; height:12px; box-sizing:border-box; background:#fff; border:solid #3b3535; border-width:1px 0 0 1px; transform:rotate(45deg); clip-path:polygon(0 0, 100% 0, 0 100%); pointer-events:none; }
+/* Arrow pointing at the three dots, same white and border as the menu */
+.act-list::before { content:""; position:absolute; top:calc(var(--arrow-y, 18px) - 7px); left:-6px; width:12px; height:12px; box-sizing:border-box; background:#fff; border:solid #3b3535; border-width:1px 0 0 1px; transform:rotate(-45deg); clip-path:polygon(0 0, 100% 0, 0 100%); pointer-events:none; }
+.act-list.on-left::before { left:auto; right:-6px; transform:rotate(135deg); }
 .act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
 .act-item:last-child { border-bottom:0; }
 .act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
+.act-item.active { background:#f6f7ff; box-shadow:inset 0 0 0 1px var(--blue); }   /* blue border on the picked action */
 .act-item i { font-size:1.05rem; line-height:1; flex:none; }
 .act-item.viewBtn i      { color:var(--blue); }
 .act-item.editPhotoBtn i { color:#d39e00; }
@@ -223,7 +227,21 @@ a { color:var(--blue); }
 #editPhotoModal .modal-header,
 #editPhotoModal .modal-footer { border-color:var(--line); }
 #editPhotoModal .modal-content { border:1px solid var(--line); }
-#editPhotoPreview { border:1px solid var(--line) !important; }
+
+/* Edit modal: photo on the left, fields on the right (phone: stacked) */
+#editPhotoModal .edit-cols { display:grid; grid-template-columns:200px minmax(0,1fr); gap:16px; }
+#editPhotoModal .modal-body { padding:16px; }
+#editPhotoModal .edit-fields-col { display:grid; gap:16px; align-content:start; min-width:0; margin:-16px 0; padding:16px 0 16px 16px; border-left:1px solid var(--line); }   /* line between the columns, 16px on each side */
+#editPhotoModal .edit-fields-col > div { margin:0 !important; }
+#editPhotoModal .edit-photo-col { min-width:0; }
+#editPhotoPreview { display:block; width:100%; aspect-ratio:1 / 1; object-fit:cover; margin-bottom:16px; border:1px solid var(--line); }
+#editPhotoModal .edit-photo-col .form-control { font-size:.82rem; }
+@media (min-width:576px) { #editPhotoModal .modal-dialog { max-width:min(700px, calc(100vw - 32px)); } }
+@media (max-width:575px) {
+    #editPhotoModal .edit-cols { grid-template-columns:minmax(0,1fr); }
+    #editPhotoModal .edit-fields-col { margin:0 -16px -16px; padding:16px; border-left:0; border-top:1px solid var(--line); }
+    #editPhotoPreview { width:120px; margin-left:auto; margin-right:auto; }
+}
 
 /* Edit modal: X flush in the corner, red on hover (same as the Settings password modal) */
 #editPhotoModal .modal-header { position:relative; height:52px; flex:none; padding:0 68px 0 16px; }
@@ -421,10 +439,15 @@ a { color:var(--blue); }
         <h3>Overview</h3>
         <table class="meta"><tbody>
             <tr><td>Total Residents</td><td id="statResidents">…</td></tr>
+            <tr><td><i class="bi bi-gender-male me-1" style="color:#0284c7;"></i>Male</td><td id="statMale">…</td></tr>
+            <tr><td><i class="bi bi-gender-female me-1" style="color:#db2777;"></i>Female</td><td id="statFemale">…</td></tr>
             <tr><td><i class="bi bi-check-circle-fill text-success me-1"></i>SPG</td><td id="statSpg">…</td></tr>
             <tr><td><i class="bi bi-x-circle-fill text-danger me-1"></i>MFA</td><td id="statMfa">…</td></tr>
             <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
             <tr><td>Other</td><td id="statOther">…</td></tr>
+            <?php if ($canEdit): ?>
+            <tr title="Residents who received assistance at least once"><td><i class="bi bi-box-seam-fill me-1" style="color:var(--blue);"></i>Assistance</td><td id="statAssist">…</td></tr>
+            <?php endif; ?>
         </tbody></table>
         <p id="statNote" class="small text-muted mb-0"></p>
       </div>
@@ -498,62 +521,62 @@ a { color:var(--blue); }
         <form id="editPhotoForm" enctype="multipart/form-data">
           <input type="hidden" name="id" id="editPersonId">
 
-          <div class="text-center mb-3">
-            <img id="editPhotoPreview" src=""
-                style="width:120px;height:120px;object-fit:cover;border-radius:0;border:1px solid #dcdcde;">
-          </div>
+          <div class="edit-cols">
+            <!-- LEFT: photo -->
+            <div class="edit-photo-col">
+              <img id="editPhotoPreview" src="" alt="Photo preview">
+              <input type="file" name="profile_image" id="editPhotoFile"
+                     class="form-control rounded-0" accept="image/jpeg,image/png,image/webp">
+              <div class="form-text">JPG, PNG or WEBP. Max 5MB.</div>
+              <button type="button" class="btn btn-outline-danger btn-sm rounded-0 w-100 mt-2" id="deletePhotoBtn" style="display:none;">
+                <i class="bi bi-trash3 me-1"></i> Delete Photo
+              </button>
+            </div>
 
-        <div class="mb-3">
-        <input type="file" name="profile_image" id="editPhotoFile"
-                class="form-control rounded-0" accept="image/jpeg,image/png,image/webp">
-        <div class="d-flex justify-content-between align-items-center mt-1">
-            <div class="form-text m-0">JPG, PNG or WEBP. Max 5MB.</div>
-            <button type="button" class="btn btn-outline-danger btn-sm rounded-0" id="deletePhotoBtn" style="display:none;">
-            <i class="bi bi-trash3 me-1"></i> Delete Photo
-            </button>
-        </div>
-        </div>
+            <!-- RIGHT: details -->
+            <div class="edit-fields-col">
+              <div class="mb-2">
+                <label class="form-label fw-semibold small">Birthday</label>
+                <input type="date" name="birthday" id="editBirthday"
+                       class="form-control rounded-0" required>
+              </div>
 
-          <div class="mb-2">
-            <label class="form-label fw-semibold small">Birthday</label>
-            <input type="date" name="birthday" id="editBirthday"
-                   class="form-control rounded-0" required>
-          </div>
+              <div class="mb-2">
+                <label class="form-label fw-semibold small">ID Type</label>
+                <input type="text" name="id_type" id="editIdType"
+                       class="form-control rounded-0 text-uppercase"
+                       list="idTypeList" maxlength="100" autocomplete="off"
+                       placeholder="e.g. VOTER'S ID">
+                <datalist id="idTypeList">
+                  <option value="VOTER'S ID">
+                  <option value="NATIONAL ID (PHILSYS)">
+                  <option value="DRIVER'S LICENSE">
+                  <option value="PASSPORT">
+                  <option value="SENIOR CITIZEN ID">
+                  <option value="PWD ID">
+                  <option value="UMID">
+                  <option value="PRC ID">
+                  <option value="POSTAL ID">
+                  <option value="BARANGAY ID">
+                </datalist>
+              </div>
 
-          <div class="mb-2">
-            <label class="form-label fw-semibold small">ID Type</label>
-            <input type="text" name="id_type" id="editIdType"
-                   class="form-control rounded-0 text-uppercase"
-                   list="idTypeList" maxlength="100" autocomplete="off"
-                   placeholder="e.g. VOTER'S ID">
-            <datalist id="idTypeList">
-              <option value="VOTER'S ID">
-              <option value="NATIONAL ID (PHILSYS)">
-              <option value="DRIVER'S LICENSE">
-              <option value="PASSPORT">
-              <option value="SENIOR CITIZEN ID">
-              <option value="PWD ID">
-              <option value="UMID">
-              <option value="PRC ID">
-              <option value="POSTAL ID">
-              <option value="BARANGAY ID">
-            </datalist>
-          </div>
+              <div class="mb-2">
+                <label class="form-label fw-semibold small">ID Number</label>
+                <input type="text" name="res_id" id="editResId"
+                       class="form-control rounded-0 text-uppercase"
+                       maxlength="50" autocomplete="off"
+                       placeholder="Enter ID number">
+              </div>
 
-          <div class="mb-2">
-            <label class="form-label fw-semibold small">ID Number</label>
-            <input type="text" name="res_id" id="editResId"
-                   class="form-control rounded-0 text-uppercase"
-                   maxlength="50" autocomplete="off"
-                   placeholder="Enter ID number">
-          </div>
-
-          <div class="mb-2">
-            <label class="form-label fw-semibold small">Remarks</label>
-            <textarea name="remarks" id="editRemarks"
-                      class="form-control rounded-0" rows="3"
-                      style="max-height:190px; overflow-y:auto;"
-                      placeholder="Optional remarks..."></textarea>
+              <div class="mb-2">
+                <label class="form-label fw-semibold small">Remarks</label>
+                <textarea name="remarks" id="editRemarks"
+                          class="form-control rounded-0" rows="3"
+                          style="max-height:190px; overflow-y:auto;"
+                          placeholder="Optional remarks..."></textarea>
+              </div>
+            </div>
           </div>
         </form>
       </div>
@@ -789,14 +812,22 @@ $(document).ready(function () {
 
     /* Received-assistance count per person (id → count), loaded from ?counts=1 */
     let benefitCounts = {};
+    let countsState   = '…';   // shown in the Overview until the counts arrive ('' = loaded, '—' = could not load)
 
     function loadBenefitCounts() {
         if (!canEdit) return;
         $.ajax({ url: '?counts=1', dataType: 'json', cache: false })
             .done(function (c) {
                 benefitCounts = c || {};
+                countsState = '';
                 paintCounts();
                 refreshInfo();
+                if (!isLoading) updateAssistance(currentData);
+            })
+            .fail(function () {
+                if (countsState === '') return;   // keep the counts already loaded
+                countsState = '—';
+                if (!isLoading) updateAssistance(currentData);
             });
     }
 
@@ -826,10 +857,18 @@ $(document).ready(function () {
         return '—';
     }
 
-    /* ── Overview: total residents + voting status of the listed residents ── */
+    /* Overview: listed residents who received assistance at least once */
+    function updateAssistance(rows) {
+        $('#statAssist').text(countsState || (rows || []).filter(p => parseInt(benefitCounts[p.id] || 0, 10) > 0).length.toLocaleString('en-US'));
+    }
+
+    /* ── Overview: total residents, gender, voting status and assistance of the listed residents ── */
     function updateOverview(rows) {
-        let y = 0, n = 0, u = 0, o = 0;
+        let y = 0, n = 0, u = 0, o = 0, male = 0, female = 0;
         (rows || []).forEach(function (p) {
+            const sex = String(p.sex ?? '').trim().toUpperCase();
+            if (sex === 'MALE') male++;
+            else if (sex === 'FEMALE') female++;
             if (p.voter_status === 'Y') y++;
             else if (p.voter_status === 'N') n++;
             else if (p.voter_status === 'U') u++;
@@ -837,6 +876,9 @@ $(document).ready(function () {
         });
         const fmt = v => v.toLocaleString('en-US');
         $('#statResidents').text(fmt((rows || []).length));
+        $('#statMale').text(fmt(male));
+        $('#statFemale').text(fmt(female));
+        updateAssistance(rows);
         $('#statSpg').text(fmt(y));
         $('#statMfa').text(fmt(n));
         $('#statUndecided').text(fmt(u));
@@ -864,6 +906,8 @@ $(document).ready(function () {
             $acts.prop('disabled', true).removeData('id').removeAttr('data-id');
             return;
         }
+        // Another resident is shown now (e.g. after a delete): close the menu, so it can't act on the wrong person
+        if (String($('#actDots').data('id') ?? '') !== String(p.id)) toggleActions(false);
         $acts.prop('disabled', false).data('id', p.id).attr('data-id', p.id);
 
         const isHead  = (p.relationship ?? '').toUpperCase() === 'HOUSEHOLD HEAD';
@@ -1076,7 +1120,7 @@ $(document).ready(function () {
         selectedId  = null;
         table.clear().draw();
         renderInfo(null);
-        $('#statResidents, #statSpg, #statMfa, #statUndecided, #statOther').text(stat);
+        $('#statResidents, #statMale, #statFemale, #statSpg, #statMfa, #statUndecided, #statOther, #statAssist').text(stat);
         $('#statNote').text('');
     }
 
@@ -1256,14 +1300,53 @@ $(document).ready(function () {
     function toggleActions(open) {
         $('#actList').prop('hidden', !open);
         $('#actDots').attr('aria-expanded', open ? 'true' : 'false');
+        if (open) placeActions();
+        else $('#actList .act-item').removeClass('active');
+    }
+    // Mark the picked action
+    $('#actList').on('click', '.act-item', function () {
+        $('#actList .act-item').removeClass('active');
+        $(this).addClass('active');
+    });
+    // Put the menu beside the dots: right side first, left side when it would not fit
+    function placeActions() {
+        const list = document.getElementById('actList');
+        const dots = document.getElementById('actDots').getBoundingClientRect();
+        const gap = 10, edge = 8, w = list.offsetWidth, h = list.offsetHeight;
+        const onLeft = dots.right + gap + w + edge > window.innerWidth;
+        const left = onLeft ? dots.left - gap - w : dots.right + gap;
+        const top  = Math.max(edge, Math.min(dots.top, window.innerHeight - h - edge));
+        list.classList.toggle('on-left', onLeft);
+        list.style.left = Math.max(edge, left) + 'px';
+        list.style.top  = top + 'px';
+        list.style.setProperty('--arrow-y', (dots.top + dots.height / 2 - top) + 'px');
+    }
+    // Page scrolled or resized: the menu follows the dots, and closes once they are out of view
+    function followActions() {
+        if ($('#actList').prop('hidden')) return;
+        const btn  = document.getElementById('actDots');
+        const dots = btn.getBoundingClientRect();
+        const area = btn.closest('.main-content');
+        const topEdge = area ? area.getBoundingClientRect().top : 0;
+        if (dots.top < topEdge || dots.bottom > window.innerHeight) toggleActions(false);
+        else placeActions();
+    }
+    window.addEventListener('scroll', followActions, true);
+    window.addEventListener('resize', followActions);
+
+    // True for anything done inside a window or alert that was opened from the menu
+    function inPopup(target) {
+        return !document.contains(target) || !!$(target).closest('.modal, .swal2-container').length
+            || $('body').is('.modal-open, .swal2-shown');
     }
     $('#actDots').on('click', function () { toggleActions($('#actList').prop('hidden')); });
-    // Close after picking an action, clicking elsewhere, or pressing Esc
+    // Stays open after picking an action and while its window is open.
+    // Closes when clicking elsewhere on the page, the dots again, or pressing Esc.
     $(document).on('click', function (e) {
-        if (!$(e.target).closest('#actDots').length) toggleActions(false);
+        if (!$(e.target).closest('#actRow').length && !inPopup(e.target)) toggleActions(false);
     });
     $(document).on('keydown', function (e) {
-        if (e.key === 'Escape' && !$('#actList').prop('hidden')) { toggleActions(false); $('#actDots').trigger('focus'); }
+        if (e.key === 'Escape' && !$('#actList').prop('hidden') && !inPopup(e.target)) { toggleActions(false); $('#actDots').trigger('focus'); }
     });
 
     /* ── Button handlers (panel buttons act on the selected resident) ── */

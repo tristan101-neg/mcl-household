@@ -151,7 +151,7 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid var(--line); box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #3b3535; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
 #infoBox #infoName { margin:0; }
@@ -175,13 +175,17 @@ a { color:var(--blue); }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }   /* border only on hover or while the menu is open */
 .act-dots:disabled { opacity:.35; cursor:default; }
 /* Double border: two lines in the same color with a small gap between them */
-.act-list { position:absolute; top:calc(100% + 9px); right:0; z-index:20; min-width:182px; padding:5px; background:#fff; border:1px solid #3b3535; outline:1px solid #3b3535; outline-offset:-6px; border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
+/* Opens beside the three dots: right side, or left when there is no room (placeActions() sets the position) */
+.side:has(#actDots[aria-expanded="true"]) { z-index:5; }   /* above the Overview column */
+.act-list { position:fixed; top:0; left:0; z-index:20; min-width:182px; padding:5px; background:#fff; border:1px solid #3b3535; outline:1px solid #3b3535; outline-offset:-6px; border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
-/* Arrow pointing up at the three dots (like the navbar popups), same white and border as the menu */
-.act-list::before { content:""; position:absolute; top:-6px; right:11px; width:12px; height:12px; box-sizing:border-box; background:#fff; border:solid #3b3535; border-width:1px 0 0 1px; transform:rotate(45deg); clip-path:polygon(0 0, 100% 0, 0 100%); pointer-events:none; }
+/* Arrow pointing at the three dots, same white and border as the menu */
+.act-list::before { content:""; position:absolute; top:calc(var(--arrow-y, 18px) - 7px); left:-6px; width:12px; height:12px; box-sizing:border-box; background:#fff; border:solid #3b3535; border-width:1px 0 0 1px; transform:rotate(-45deg); clip-path:polygon(0 0, 100% 0, 0 100%); pointer-events:none; }
+.act-list.on-left::before { left:auto; right:-6px; transform:rotate(135deg); }
 .act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
 .act-item:last-child { border-bottom:0; }
 .act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
+.act-item.active { background:#f6f7ff; box-shadow:inset 0 0 0 1px var(--blue); }   /* blue border on the picked action */
 .act-item i { font-size:1.05rem; line-height:1; flex:none; }
 .act-item.viewBtn i            { color:var(--blue); }
 .act-item.editBtn i            { color:#d39e00; }
@@ -213,6 +217,9 @@ a { color:var(--blue); }
 #pickMemberModal thead th { position:sticky; top:0; z-index:1; }
 #pmBody tr[data-id] { cursor:pointer; }
 #pmBody .pm-check { width:1.2rem; height:1.2rem; cursor:pointer; margin:0; }
+/* Edit Member button: darker blue on hover (same as Add New Resident) */
+#pmEditBtn { transition:background .15s, border-color .15s; }
+#pmEditBtn:is(:hover, :focus-visible, :active):not(:disabled) { background:#1a23c9 !important; border-color:#1a23c9 !important; color:#fff !important; }
 .pm-you { font-size:.7rem; font-weight:700; color:var(--blue); margin-left:6px; letter-spacing:.03em; }
 
 /* Assistance Records + Members / Set Head: same border and flat close button.
@@ -767,6 +774,8 @@ $(document).ready(function () {
             $('#actRow .deleteHouseholdBtn').hide();
             return;
         }
+        // Another resident is shown now (e.g. after a delete): close the menu, so it can't act on the wrong person
+        if (String($('#actDots').data('id') ?? '') !== String(p.id)) toggleActions(false);
         $acts.prop('disabled', false).data('id', p.id).attr('data-id', p.id);
 
         const isHead = isHeadOf(p);
@@ -1061,14 +1070,53 @@ $(document).ready(function () {
     function toggleActions(open) {
         $('#actList').prop('hidden', !open);
         $('#actDots').attr('aria-expanded', open ? 'true' : 'false');
+        if (open) placeActions();
+        else $('#actList .act-item').removeClass('active');
+    }
+    // Mark the picked action
+    $('#actList').on('click', '.act-item', function () {
+        $('#actList .act-item').removeClass('active');
+        $(this).addClass('active');
+    });
+    // Put the menu beside the dots: right side first, left side when it would not fit
+    function placeActions() {
+        const list = document.getElementById('actList');
+        const dots = document.getElementById('actDots').getBoundingClientRect();
+        const gap = 10, edge = 8, w = list.offsetWidth, h = list.offsetHeight;
+        const onLeft = dots.right + gap + w + edge > window.innerWidth;
+        const left = onLeft ? dots.left - gap - w : dots.right + gap;
+        const top  = Math.max(edge, Math.min(dots.top, window.innerHeight - h - edge));
+        list.classList.toggle('on-left', onLeft);
+        list.style.left = Math.max(edge, left) + 'px';
+        list.style.top  = top + 'px';
+        list.style.setProperty('--arrow-y', (dots.top + dots.height / 2 - top) + 'px');
+    }
+    // Page scrolled or resized: the menu follows the dots, and closes once they are out of view
+    function followActions() {
+        if ($('#actList').prop('hidden')) return;
+        const btn  = document.getElementById('actDots');
+        const dots = btn.getBoundingClientRect();
+        const area = btn.closest('.main-content');
+        const topEdge = area ? area.getBoundingClientRect().top : 0;
+        if (dots.top < topEdge || dots.bottom > window.innerHeight) toggleActions(false);
+        else placeActions();
+    }
+    window.addEventListener('scroll', followActions, true);
+    window.addEventListener('resize', followActions);
+
+    // True for anything done inside a window or alert that was opened from the menu
+    function inPopup(target) {
+        return !document.contains(target) || !!$(target).closest('.modal, .swal2-container').length
+            || $('body').is('.modal-open, .swal2-shown');
     }
     $('#actDots').on('click', function () { toggleActions($('#actList').prop('hidden')); });
-    // Close after picking an action, clicking elsewhere, or pressing Esc
+    // Stays open after picking an action and while its window is open.
+    // Closes when clicking elsewhere on the page, the dots again, or pressing Esc.
     $(document).on('click', function (e) {
-        if (!$(e.target).closest('#actDots').length) toggleActions(false);
+        if (!$(e.target).closest('#actRow').length && !inPopup(e.target)) toggleActions(false);
     });
     $(document).on('keydown', function (e) {
-        if (e.key === 'Escape' && !$('#actList').prop('hidden')) { toggleActions(false); $('#actDots').trigger('focus'); }
+        if (e.key === 'Escape' && !$('#actList').prop('hidden') && !inPopup(e.target)) { toggleActions(false); $('#actDots').trigger('focus'); }
     });
 
     /* ── Button handlers (panel buttons act on the selected resident) ── */

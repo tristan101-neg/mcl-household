@@ -1056,16 +1056,20 @@ a { color:var(--blue); }
 .modal-title { font-size:1rem; font-weight:600; }
 .modal-sub { font-size:.8rem; color:var(--muted); font-weight:400; }
 
-/* Insert / Update / Delete chips (in the logs modal) */
-.log-chips { display:flex; gap:8px; flex-wrap:wrap; }
-.log-chip { display:inline-flex; align-items:center; gap:6px; padding:6px 14px; border:1px solid var(--line); background:#fff; font:700 .75rem var(--font); text-transform:uppercase; letter-spacing:.03em; cursor:pointer; border-radius:2px; transition:all .12s; }
-.log-chip[data-chip="inserts"] { color:var(--green); }
-.log-chip[data-chip="updates"] { color:var(--yellow); }
-.log-chip[data-chip="deletes"] { color:var(--danger); }
-.log-chip[data-chip="inserts"].active { background:var(--green);  border-color:var(--green);  color:#fff; }
-.log-chip[data-chip="updates"].active { background:var(--yellow); border-color:var(--yellow); color:#fff; }
-.log-chip[data-chip="deletes"].active { background:var(--danger); border-color:var(--danger); color:#fff; }
-
+/* Border and close button: same as the Household page */
+:is(#logsModal, #wlModal, #exportModal, #customModal) .modal-content { border:1px solid #dcdcde; border-radius:0; }
+:is(#logsModal, #wlModal, #exportModal, #customModal) .modal-header { padding:0 0 0 1rem !important; min-height:52px; align-items:stretch !important; border-bottom:1px solid #dcdcde; }
+:is(#logsModal, #wlModal, #exportModal, #customModal) .modal-header > :not(.btn-close) { align-self:center; margin-top:10px; margin-bottom:10px; }
+:is(#logsModal, #wlModal, #exportModal, #customModal) .modal-header .btn-close {
+    flex:none; box-sizing:border-box; width:52px; height:auto; min-height:51px; margin:0 0 0 auto !important; padding:0 !important;
+    background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%231e1e1e'%3E%3Cpath d='M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z'/%3E%3C/svg%3E") center / 1rem no-repeat;
+    border:0; border-radius:0; border-top-right-radius:var(--bs-modal-inner-border-radius, 0); box-shadow:none; opacity:1;
+    transition:background-color .12s;
+}
+:is(#logsModal, #wlModal, #exportModal, #customModal) .modal-header .btn-close:is(:hover, :focus-visible) {
+    background-color:#f11616; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23fff'%3E%3Cpath d='M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z'/%3E%3C/svg%3E"); filter:none; outline:none;
+}
+#wlModal .modal-header .btn-close { margin-left:0 !important; }      /* the Add button stays beside it */
 .logs-empty { padding:32px 0; text-align:center; color:var(--muted); border:1px solid var(--line); }
 #logsBody table { font-size:.82rem; }
 #logsBody thead th { font-size:.78rem; font-weight:700; background:var(--panel); white-space:nowrap; }
@@ -1185,7 +1189,7 @@ a { color:var(--blue); }
 
         <div class="act-row" id="actRow">
             <button type="button" class="s-btn act-btn addBtn"  data-open="inserts"  title="Inserts"   aria-label="Inserts"   disabled><i class="bi bi-plus-circle"></i></button>
-            <button type="button" class="s-btn act-btn editBtn" data-open="updates"  title="Updates"   aria-label="Updates"   disabled><i class="bi bi-pencil-square"></i></button>
+            <button type="button" class="s-btn act-btn editBtn" data-open="updates"  title="Updates"   aria-label="Updates"   disabled><i class="bi bi-pen"></i></button>
             <button type="button" class="s-btn act-btn delBtn"  data-open="deletes"  title="Deletes"   aria-label="Deletes"   disabled><i class="bi bi-trash3"></i></button>
             <button type="button" class="s-btn act-btn viewBtn" data-open="worklogs" title="Work Logs" aria-label="Work Logs" disabled><i class="bi bi-journal-text"></i></button>
         </div>
@@ -1305,17 +1309,12 @@ a { color:var(--blue); }
 <div class="modal fade" id="logsModal" tabindex="-1" data-bs-focus="false">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
-      <div class="modal-header flex-wrap gap-2">
+      <div class="modal-header">
         <div class="me-auto">
           <h6 class="modal-title mb-0" id="logsTitle">Activity Logs</h6>
           <div class="modal-sub"><?= htmlspecialchars($periodLabel) ?></div>
         </div>
-        <div class="log-chips">
-          <button type="button" class="log-chip" data-chip="inserts"><i class="bi bi-plus-circle"></i> Inserts</button>
-          <button type="button" class="log-chip" data-chip="updates"><i class="bi bi-pencil-square"></i> Updates</button>
-          <button type="button" class="log-chip" data-chip="deletes"><i class="bi bi-trash3"></i> Deletes</button>
-        </div>
-        <button type="button" class="btn-close ms-2" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body" id="logsBody"></div>
     </div>
@@ -1332,7 +1331,7 @@ a { color:var(--blue); }
           <div class="modal-sub"><?= htmlspecialchars($periodLabel) ?></div>
         </div>
         <button type="button" class="s-btn addBtn sm me-2" id="wlAddBtn"><i class="bi bi-plus-lg"></i> Add</button>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
         <div class="wl-form" id="wlForm">
@@ -1370,7 +1369,7 @@ a { color:var(--blue); }
     <div class="modal-content">
       <div class="modal-header">
         <h6 class="modal-title"><i class="bi bi-file-earmark-excel me-1"></i> Export to Excel</h6>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
         <div class="f-g">
@@ -1407,7 +1406,7 @@ a { color:var(--blue); }
     <div class="modal-content">
       <div class="modal-header">
         <h6 class="modal-title"><i class="bi bi-calendar-range me-1"></i> Custom Date Range</h6>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
         <div class="f-pair">
@@ -1636,12 +1635,10 @@ var logsState = { id: null, metric: null };
 function openLogs(id, metric) {
     logsState.id = id;
     var s = STAFF_BY_ID[id];
-    $('#logsTitle').text('Activity Logs — ' + (s ? s.name : ''));
+    $('#logsTitle').text(({ inserts: 'Inserts', updates: 'Updates', deletes: 'Deletes' }[metric] || 'Activity Logs') + ' — ' + (s ? s.name : ''));
     modal('logsModal').show();
     loadLogs(metric);
 }
-
-$('#logsModal').on('click', '.log-chip', function () { loadLogs($(this).data('chip')); });
 
 function destroyLogsTable() {
     var $t = $(logsBody).find('table.sp-log-dt');
@@ -1650,7 +1647,6 @@ function destroyLogsTable() {
 
 function loadLogs(metric) {
     logsState.metric = metric;
-    $('#logsModal .log-chip').each(function () { $(this).toggleClass('active', $(this).data('chip') === metric); });
 
     destroyLogsTable();
     logsBody.innerHTML = '<div class="logs-empty">Loading…</div>';

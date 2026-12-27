@@ -80,6 +80,7 @@
         'residents.php'          => 'Residents',
         'households.php'         => 'Household',
         'mapping.php'            => 'Mapping',
+        'map_editor.php'         => 'Map Editor',
         'import_csv.php'         => 'Upload File',
         'staff_performance.php'  => 'Staff Performance',
         'data_management.php'    => 'Data Management',
@@ -186,6 +187,20 @@ code, kbd, pre, samp, .font-monospace, .notif-ip {
 .tb-icon.danger:hover { background: #fff; color: var(--red); }
 .tb-icon.active { background: rgba(255,255,255,.25); color: #fff; border-radius: 50%; }
 
+/* AI button on hover: purple background, a light running around the border, twinkling stars */
+#aiBtn { isolation: isolate; }
+#aiBtn::before, #aiBtn::after { content: ''; position: absolute; border-radius: 50%; opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+#aiBtn::before { inset: -2px; z-index: -2; background: conic-gradient(#6f42c1 0 25%, #fff 45%, #7ee7ff 55%, #6f42c1 75%); }
+#aiBtn::after  { inset: 1px; z-index: -1; background: #6f42c1; }
+#aiBtn:hover, #aiBtn:focus-visible { background: transparent; outline: none; }
+#aiBtn:hover::before, #aiBtn:hover::after,
+#aiBtn:focus-visible::before, #aiBtn:focus-visible::after { opacity: 1; }
+#aiBtn:hover::before, #aiBtn:focus-visible::before { animation: aiSpin 1.4s linear infinite; }
+#aiBtn:hover i, #aiBtn:focus-visible i { animation: aiTwinkle 1.4s ease-in-out infinite; }
+@keyframes aiSpin { to { transform: rotate(360deg); } }
+@keyframes aiTwinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.18) rotate(12deg); } }
+@media (prefers-reduced-motion: reduce) { #aiBtn::before, #aiBtn i { animation: none !important; } }
+
 .al-online-count { display: inline-flex; align-items: center; gap: 5px; height: 32px; width: 32px; border: 1px solid var(--line); padding: 0 12px; background: #fff; color: var(--ink); border-radius: 999px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: background .12s, color .12s, border-color .12s; white-space: nowrap; position: relative; }
 .al-online-count::before { content: ""; width: 10px; height: 10px; position: absolute; top: 0; right: 0; border-radius: 50%; background: #00ca72; }
 .al-online-count:hover { background: #00ca72; color: #fff; border-color: #00ca72; }
@@ -203,8 +218,11 @@ code, kbd, pre, samp, .font-monospace, .notif-ip {
 /* ===== AI assistant modal ===== */
 #aiModal { background-color: #00000066 !important; }
 #aiModal ~ .modal-backdrop { display: none !important; }
-#aiDialog { position: fixed; margin: 0; width: 640px; max-width: calc(100vw - 20px); }
-.ai-body { height: min(460px, calc(100vh - 190px)); overflow-y: auto; padding: 12px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+/* Size: phone = full width, tablet / iPad = 90%, laptop and up = 60% (700-960px). Height follows the screen. */
+#aiDialog { position: fixed; margin: 0; width: calc(100vw - 20px); max-width: none; }
+@media (min-width: 600px)  { #aiDialog { width: 90vw; right: 5vw !important; } }
+@media (min-width: 1200px) { #aiDialog { width: clamp(700px, 60vw, 960px); right: max(10px, calc((100vw - 1180px) / 2 + 24px)) !important; } }
+.ai-body { height: min(680px, calc(100vh - 190px)); height: min(680px, calc(100dvh - 190px)); overflow-y: auto; padding: 12px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
 .ai-msg { max-width: 88%; padding: 8px 10px; font-size: .82rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 .ai-msg.me  { align-self: flex-end; background: #6f42c1; color: #fff; }
 .ai-msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); color: var(--ink); }
@@ -216,7 +234,7 @@ code, kbd, pre, samp, .font-monospace, .notif-ip {
 .ai-dl:hover { background: #6f42c1; color: #fff; }
 
 /* Tables inside AI answers (built from "| a | b |" lines) */
-.ai-msg.has-table { white-space: normal; max-width: 100%; }
+.ai-msg.has-table { white-space: normal; max-width: 100%; align-self: stretch; }
 .ai-msg .ai-text { white-space: pre-wrap; }
 .ai-table-wrap { overflow-x: auto; margin: 6px 0; max-width: 100%; }
 .ai-table { width: 100%; border-collapse: collapse; font-size: .78rem; background: #fff; }
@@ -224,7 +242,7 @@ code, kbd, pre, samp, .font-monospace, .notif-ip {
 .ai-table th { white-space: nowrap; background: #f1ecfa; color: #59339d; font-weight: 600; }
 .ai-table td.num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .ai-table tbody tr:nth-child(even) td { background: #fafafa; }
-.ai-form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); background: #fff; }
+.ai-form { margin: 0; display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); background: #fff; }
 .ai-form input { flex: 1; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 0; font: .85rem var(--font); color: var(--ink); outline: none; }
 .ai-form input:focus { border-color: #6f42c1; }
 .ai-form button { height: 38px; padding: 0 14px; border: 1px solid #6f42c1; background: #6f42c1; color: #fff; font: 600 .85rem var(--font); cursor: pointer; border-radius: 0; transition: background .12s; }
@@ -516,6 +534,7 @@ body.modal-open { overflow: hidden !important; padding-right: 0 !important; }
                 <a href="/backend/pages/mapping.php" class="nav-item <?= $page === 'mapping.php' ? 'active' : '' ?>">Mapping</a>
 
                 <?php if (in_array($role, ['admin', 'encoder'])): ?>
+                <a href="/backend/pages/map_editor.php" class="nav-item <?= $page === 'map_editor.php' ? 'active' : '' ?>">Map Editor</a>
                 <a href="/backend/pages/staff_performance.php" class="nav-item <?= $page === 'staff_performance.php' ? 'active' : '' ?>">Staff Performance</a>
                 <a href="/backend/pages/import_csv.php" class="nav-item <?= $page === 'import_csv.php' ? 'active' : '' ?>">Upload</a>
                 <a href="/backend/pages/edit_res.php" id="editResLink" class="nav-item <?= $page === 'edit_res.php' ? 'active' : '' ?>">Manage Household</a>
@@ -1176,6 +1195,11 @@ function openProfileModal(iconEl){
     form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value); });
     document.getElementById('aiClear').addEventListener('click', function () { if (!busy) welcome(); });
 
+    // Turning the tablet or resizing the window: keep the arrow under the AI icon
+    window.addEventListener('resize', function () {
+        if (modal.classList.contains('show')) pointArrow(document.getElementById('aiArrow'), document.getElementById('aiDialog'), btn);
+    });
+
     btn.addEventListener('click', function () {
         var iconEl = this;
         if (!body.children.length) welcome();
@@ -1282,6 +1306,8 @@ function openProfileModal(iconEl){
 
         var typeLabel = a.table_name === 'received_benefits' ? 'Assistance'
               : a.table_name === 'persons'           ? 'Person'
+              : a.table_name === 'household_map'     ? 'House on the map'
+              : a.table_name === 'map_shapes'        ? 'Map border'
               : tableLabel;
 
         var headerHtml = '<div style="border-bottom:1px solid #dcdcde;">'

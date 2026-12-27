@@ -1,10 +1,114 @@
 <?php
 // mapping.php — Eastern Samar map: municipalities with residents outlined
 session_start();
-require_once __DIR__ . '/../../includes/header.php';
-require_once __DIR__ . '/../../includes/config.php';
+
+/* ── ?stats=1 : age groups + voting status per municipality and barangay (JSON, for the Age and Voting graphs) ──
+   Asked for only when one of those graphs is opened. Answered before header.php loads. */
+$statsOnly  = isset($_GET['stats']);
+$housesOnly = isset($_GET['houses']);
+$findOnly   = isset($_GET['find']);
+$mayHouses  = in_array($_SESSION['role'] ?? '', ['encoder', 'admin'], true);
+if ($statsOnly || $housesOnly || $findOnly) {
+    $signedIn = !empty($_SESSION['user_id']);
+    session_write_close();
+    require_once __DIR__ . '/../../includes/config.php';
+} else {
+    require_once __DIR__ . '/../../includes/header.php';
+    require_once __DIR__ . '/../../includes/config.php';
+}
 
 $db = getDB();
+
+/* ── ?houses=1 : households placed in the Map Editor (JSON). Encoder and admin only: it shows where people live ── */
+if ($housesOnly) {
+    $list = []; $code = $mayHouses ? 200 : 403;
+    if ($mayHouses) {
+        try {
+            foreach ($db->query("
+                SELECT m.household_id, m.lat, m.lng, m.photo, UNIX_TIMESTAMP(m.updated_at) AS ver, h.barangay, h.city_municipality,
+                       p.last_name, p.first_name, p.middle_name, p.name_ext, c.n
+                FROM household_map m
+                JOIN households h ON h.id = m.household_id
+                LEFT JOIN (SELECT household_id, COUNT(*) AS n, MIN(CASE WHEN relationship = 'Household Head' THEN id END) AS head
+                           FROM persons GROUP BY household_id) c ON c.household_id = m.household_id
+                LEFT JOIN persons p ON p.id = c.head") as $r) {
+                $first = trim(preg_replace('/\s+/', ' ', $r['first_name'] . ' ' . $r['middle_name'] . ' ' . $r['name_ext']));
+                $list[] = ['id' => (int)$r['household_id'], 'lat' => (float)$r['lat'], 'lng' => (float)$r['lng'],
+                           'photo' => (string)$r['photo'] !== '' ? (int)$r['ver'] : 0, 'name' => $r['last_name'] !== null ? trim($r['last_name'] . ', ' . $first, ' ,') : 'Household no. ' . $r['household_id'],
+                           'b' => (string)$r['barangay'], 't' => (string)$r['city_municipality'], 'n' => (int)$r['n']];
+            }
+        } catch (Throwable $e) { error_log('Mapping houses: ' . $e->getMessage()); }      // no table yet = no houses
+    }
+    while (ob_get_level()) ob_end_clean();
+    http_response_code($code);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['houses' => $list], JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+// Voter photos for the names found: same surname, first + middle name and address in the voter list
+function mp_voterPics(array $rows): array {
+    if (!$rows || !defined('VOTER_DB_DSN')) return $rows;
+    $norm = fn($s) => preg_replace('/\s+/', ' ', strtoupper(trim((string)$s)));
+    $blob = fn($s) => str_replace(' ', '', $norm($s));
+    try {
+        $vdb = new PDO(VOTER_DB_DSN, VOTER_DB_USER, VOTER_DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 3]);
+        $st = $vdb->prepare("SELECT fullname, barangay, municipality, id_picture FROM citizens_master_list WHERE fullname LIKE ? AND id_picture IS NOT NULL AND id_picture <> ''");
+        $byLast = [];
+        foreach ($rows as &$p) {
+            $last = $norm($p['last_name']);
+            if ($last === '') continue;
+            if (!isset($byLast[$last])) { $st->execute([addcslashes($last, '%_\\') . ',%']); $byLast[$last] = $st->fetchAll(PDO::FETCH_ASSOC); }
+            $me = $blob($p['first_name'] . ' ' . $p['middle_name']);
+            foreach ($byLast[$last] as $v) {
+                if ($norm($v['barangay']) !== $norm($p['barangay']) || $norm($v['municipality']) !== $norm($p['city_municipality'])) continue;
+                $rest = $norm(explode(',', $v['fullname'], 2)[1] ?? '');
+                if ($blob(preg_replace('/( (JR|SR|II|III|IV|V)\.?)+$/', '', $rest)) === $me) { $p['voter_picture'] = (string)$v['id_picture']; break; }
+            }
+        }
+        unset($p);
+    } catch (Throwable $e) { error_log('Mapping voter photos: ' . $e->getMessage()); }      // the names still show, without voter photos
+    return $rows;
+}
+
+/* ── ?find=text : residents by name (JSON), for the search box ── */
+if ($findOnly) {
+    $list = []; $code = $signedIn ? 200 : 401;
+    $q = is_string($_GET['find']) ? trim(preg_replace('/[\s,]+/u', ' ', mb_substr($_GET['find'], 0, 80)) ?? '') : '';
+    if ($signedIn && mb_strlen($q) >= 2) try {
+        $words = array_slice(explode(' ', $q), 0, 5); $where = []; $args = [];
+        foreach ($words as $w) {      // every word must be in the name, in any order
+            $where[] = "CONCAT_WS(' ', p.last_name, p.first_name, p.middle_name, p.name_ext) LIKE ?";
+            $args[]  = '%' . addcslashes($w, '%_\\') . '%';
+        }
+        $start = addcslashes($words[0], '%_\\') . '%';
+        array_push($args, $start, $start);
+        $st = $db->prepare("
+            SELECT p.id, p.household_id, p.last_name, p.first_name, p.middle_name, p.name_ext, p.sex, p.profile_image,
+                   COALESCE(NULLIF(TRIM(p.barangay), ''), h.barangay) AS barangay, COALESCE(NULLIF(TRIM(p.city_municipality), ''), h.city_municipality) AS city_municipality
+            FROM persons p
+            LEFT JOIN households h ON h.id = p.household_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY (p.last_name LIKE ?) DESC, (p.first_name LIKE ?) DESC, p.last_name, p.first_name, p.id
+            LIMIT 11");
+        $st->execute($args);
+        foreach (mp_voterPics($st->fetchAll(PDO::FETCH_ASSOC)) as $r) {
+            $first = trim(preg_replace('/\s+/', ' ', $r['first_name'] . ' ' . $r['middle_name'] . ' ' . $r['name_ext']));
+            $pics = [];      // tried in order: uploaded photo, voter photo, then the male / female picture
+            if (!empty($r['profile_image'])) $pics[] = '/assets/res-img/' . rawurlencode(basename((string)$r['profile_image']));
+            if (!empty($r['voter_picture'])) $pics[] = '../residents/img_proxy.php?f=' . rawurlencode(basename((string)$r['voter_picture'])) . '&w=128&h=128';
+            $pics[] = '/assets/icon/' . (strtoupper(trim((string)$r['sex'])) === 'FEMALE' ? 'female' : 'male') . '.png';
+            $list[] = ['pics' => $pics, 'hh' => (int)$r['household_id'], 'name' => trim($r['last_name'] . ', ' . $first, ' ,'), 'b' => trim((string)$r['barangay']), 't' => trim((string)$r['city_municipality'])];
+        }
+    } catch (Throwable $e) { $code = 500; error_log('Mapping names: ' . $e->getMessage()); }
+    while (ob_get_level()) ob_end_clean();
+    http_response_code($code);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['names' => $list], JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
 
 // Same key on both sides: "CITY OF BORONGAN" / "BORONGAN CITY" -> BORONGAN, "GEN. MACARTHUR" -> GENERALMACARTHUR
 $muniKey = function ($s) {
@@ -14,7 +118,65 @@ $muniKey = function ($s) {
     return preg_replace('/[^A-Z]/', '', $s);
 };
 
-$mapData = [];   // KEY => [label, residents, assisted, given, households, heads, barangays => [NAME => [residents, assisted]]]
+if ($statsOnly) {
+    $stats = []; $code = 200; $voteOk = true;
+    if (!$signedIn) $code = 401;
+    else try {
+        $rows = $db->query("
+            SELECT p.id, p.last_name, p.first_name, p.middle_name, p.name_ext, p.sex, p.birthday, p.age,
+                   p.city_municipality AS p_city, p.barangay AS p_barangay,
+                   UPPER(TRIM(COALESCE(p.barangay, ''))) AS bname,
+                   h.city_municipality AS hh_city, h.barangay AS hh_barangay
+            FROM persons p
+            LEFT JOIN households h ON h.id = p.household_id
+            WHERE p.city_municipality IS NOT NULL AND TRIM(p.city_municipality) <> ''
+        ")->fetchAll(PDO::FETCH_ASSOC);
+
+        // Same voter matching as the dashboard ($normalize, $findVoter)
+        try {
+            require_once __DIR__ . '/../../includes/voter_match.php';
+            $voteOk = isset($normalize, $findVoter);
+        } catch (Throwable $e) { $voteOk = false; error_log('Mapping voter match: ' . $e->getMessage()); }
+
+        $today = date('md'); $year = (int)date('Y');
+        foreach ($rows as $r) {
+            $k = $muniKey($r['p_city']);
+            if ($k === '') continue;
+            // m / f: residents per age group (<20, 20-29 … 80+), x: [no age, no gender], v: [SPG, MFA, Undecided, Other]
+            $b = $r['bname'] !== '' ? $r['bname'] : '(NO BARANGAY)';      // same names as in $mapData
+            if (!isset($stats[$k][$b])) $stats[$k][$b] = ['m' => array_fill(0, 8, 0), 'f' => array_fill(0, 8, 0), 'x' => [0, 0], 'v' => [0, 0, 0, 0]];
+
+            // Age from the birthday (always current); the saved age only when there is no birthday
+            $bd  = trim((string)($r['birthday'] ?? ''));
+            $ts  = ($bd !== '' && strncmp($bd, '0000', 4) !== 0) ? strtotime($bd) : false;
+            $age = $ts ? $year - (int)date('Y', $ts) - ($today < date('md', $ts) ? 1 : 0) : ((int)$r['age'] ?: -1);
+            $sex = strtoupper(trim((string)($r['sex'] ?? '')));
+            if ($age < 0)                                       $stats[$k][$b]['x'][0]++;
+            elseif ($sex !== 'MALE' && $sex !== 'FEMALE')       $stats[$k][$b]['x'][1]++;
+            else $stats[$k][$b][$sex === 'MALE' ? 'm' : 'f'][max(0, min(7, intdiv($age, 10) - 1))]++;
+
+            if ($voteOk) {
+                $m = $findVoter($r, $normalize($r['hh_barangay'] ?? '') ?: $normalize($r['p_barangay'] ?? ''),
+                                    $normalize($r['hh_city'] ?? '')     ?: $normalize($r['p_city'] ?? ''));
+                $i = array_search($m['status'] ?? '', ['Y', 'N', 'U'], true);
+                $stats[$k][$b]['v'][$i === false ? 3 : $i]++;
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('Mapping stats error: ' . $e->getMessage());
+        $code = 500;
+    }
+    while (ob_get_level()) ob_end_clean();
+    http_response_code($code);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => $code === 200, 'voting' => $voteOk, 'towns' => (object)$stats]);
+    exit;
+}
+
+$canEditMap = in_array($_SESSION['role'] ?? '', ['encoder', 'admin'], true);
+
+$mapData = [];   // KEY => [label, residents, assisted, given, households, barangays => [NAME => [residents, assisted]]]
 $unmatchedTotal = 0;
 
 try {
@@ -23,7 +185,6 @@ try {
         SELECT UPPER(TRIM(p.city_municipality)) AS m,
                UPPER(TRIM(COALESCE(p.barangay, ''))) AS b,
                COUNT(*) AS c,
-               SUM(CASE WHEN p.relationship = 'Household Head' THEN 1 ELSE 0 END) AS heads,
                COUNT(a.person_id) AS assisted,
                COALESCE(SUM(a.n), 0) AS given
         FROM persons p
@@ -41,7 +202,6 @@ try {
         if ($k === '') continue;
         $mapData[$k]['label']     = $mapData[$k]['label'] ?? $r['m'];
         $mapData[$k]['residents'] = ($mapData[$k]['residents'] ?? 0) + (int)$r['c'];
-        $mapData[$k]['heads']     = ($mapData[$k]['heads'] ?? 0) + (int)$r['heads'];
         $mapData[$k]['assisted']  = ($mapData[$k]['assisted'] ?? 0) + (int)$r['assisted'];
         $mapData[$k]['given']     = ($mapData[$k]['given'] ?? 0) + (int)$r['given'];
         $b = $r['b'] !== '' ? $r['b'] : '(NO BARANGAY)';
@@ -77,14 +237,6 @@ try {
     error_log('Mapping page error: ' . $e->getMessage());
 }
 
-$totalResidents  = array_sum(array_map(fn($d) => $d['residents']  ?? 0, $mapData));
-$totalHouseholds = array_sum(array_map(fn($d) => $d['households'] ?? 0, $mapData));
-$totalAssisted   = array_sum(array_map(fn($d) => $d['assisted']   ?? 0, $mapData));
-$assistedPct     = 0;
-if ($totalResidents && $totalAssisted) {
-    $v = $totalAssisted / $totalResidents * 100;
-    $assistedPct = $v < 1 ? number_format($v, 2) : round($v, 1);
-}
 ?>
 
 <!DOCTYPE html>
@@ -94,7 +246,11 @@ if ($totalResidents && $totalAssisted) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Eastern Samar Household</title>
 <link rel="icon" type="image/png" href="/assets/logo/mcl-cares-lg.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 
 <style>
 :root {
@@ -103,128 +259,138 @@ if ($totalResidents && $totalAssisted) {
 }
 body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--ink); -webkit-font-smoothing:antialiased; }
 
-/* Same frame as the Household / Residents pages: 1180px wrap, filter bar, then columns */
-.mpg { max-width:1180px; margin:0 auto; padding:0 24px; }
-.mpg-bar { display:flex; align-items:stretch; gap:0; border:1px solid var(--line); background:#fff; margin-top:8px; }
-.mpg-bar .mpg-search { flex:1; display:flex; align-items:center; gap:10px; padding:0 14px; min-width:0; }
-.mpg-bar .mpg-search i { color:var(--muted); }
-.mpg-bar .mpg-search input { flex:1; min-width:0; height:44px; border:0; outline:0; font:.9rem var(--font); color:var(--ink); background:transparent; }
-.mpg-bar { position:relative; z-index:20; }
-.mpg-bar .mpg-search { position:relative; }
-.mpg-sugg { position:absolute; left:-1px; right:-1px; top:100%; z-index:1000; background:#fff; border:1px solid var(--line); border-top:0; box-shadow:0 8px 24px rgba(30,30,30,.12); max-height:340px; overflow-y:auto; }
-.mpg-sugg-h { padding:6px 14px; font-size:.66rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); background:var(--panel); border-bottom:1px solid var(--line); }
-.mpg-sugg button { width:100%; display:grid; grid-template-columns:1fr auto; gap:0 10px; align-items:center; padding:8px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; text-align:left; cursor:pointer; font:inherit; color:var(--ink); }
+/* Same look as the Find a Household page: 1180px wrap, filter row on top, then map | panel + graphs */
+.mpg, .mpg * { box-sizing:border-box; }
+.mpg { max-width:1180px; margin:0 auto; padding:32px 24px 64px; }
+.mpg h3 { margin:0; font-size:1.15rem; font-weight:600; line-height:1.3; color:var(--ink); }
+.mpg-lead { margin:4px 0 14px; font-size:.85rem; }
+
+a.s-btn { text-decoration:none; }
+.mpg-top { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+
+/* Filter row */
+.mpg-bar { position:relative; z-index:20; display:grid; grid-template-columns:minmax(0,3fr) minmax(0,1fr) auto; gap:14px; align-items:end; }
+.f-g { position:relative; min-width:0; }
+.f-g label { display:block; margin-bottom:4px; font-size:.82rem; color:var(--muted); }
+.f-g input, .f-g select { width:100%; height:42px; padding:8px 12px; border:1px solid var(--line); border-radius:2px; font:.85rem var(--font); color:var(--ink); background:#fff; outline:none; transition:border-color .15s; }
+.f-g input:hover, .f-g input:focus, .f-g select:hover, .f-g select:focus { border-color:var(--blue); }
+.f-g select { appearance:none; -webkit-appearance:none; padding-right:36px; cursor:pointer; text-overflow:ellipsis;
+    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231e1e1e' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.s-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:42px; padding:0 22px; border:1px solid var(--blue); border-radius:2px; background:#fff; color:var(--blue); font:600 .85rem var(--font); cursor:pointer; transition:background .15s, color .15s; }
+.s-btn:hover, .s-btn:focus-visible { background:var(--blue); color:#fff; outline:none; }
+
+/* Search suggestions */
+.mpg-sugg { position:absolute; left:0; right:0; top:100%; z-index:1000; background:#fff; border:1px solid var(--line); border-top:0; box-shadow:0 8px 24px rgba(30,30,30,.12); max-height:340px; overflow-y:auto; }
+.mpg-sugg[hidden] { display:none; }
+.mpg-sugg-h { padding:6px 12px; font-size:.75rem; color:var(--muted); background:var(--panel); border-bottom:1px solid var(--line); }
+.mpg-sugg button { width:100%; display:grid; grid-template-columns:44px minmax(0,1fr) auto; gap:0 12px; align-items:center; padding:8px 12px; border:0; border-bottom:1px solid var(--line); background:#fff; text-align:left; cursor:pointer; font:inherit; color:var(--ink); }
+.mpg-sugg.scrolls > * { border-right:1px solid var(--line); }
+.mpg-sugg .pic { display:flex; align-items:center; justify-content:center; width:44px; height:44px; border:1px solid var(--line); background:var(--panel); overflow:hidden; color:var(--muted); font-size:1.1rem; }
+.mpg-sugg .pic img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 .mpg-sugg button:last-child { border-bottom:0; }
 .mpg-sugg button:hover, .mpg-sugg button.act { background:#f6f7ff; }
-.mpg-sugg button.aid { background:#fff8e1; }
-.mpg-sugg button.aid:hover, .mpg-sugg button.aid.act { background:#fff3cd; }
 .mpg-sugg b { font-size:.85rem; font-weight:600; }
 .mpg-sugg b mark { background:none; color:var(--blue); padding:0; }
 .mpg-sugg small { font-size:.72rem; color:var(--muted); }
-.mpg-sugg .n { font-size:.78rem; font-weight:700; color:var(--blue); text-align:right; white-space:nowrap; }
+.mpg-sugg .n { font-size:.78rem; font-weight:600; color:var(--blue); text-align:right; white-space:nowrap; }
 .mpg-sugg .n.none { color:var(--muted); font-weight:500; }
-.mpg-sugg .empty { padding:12px 14px; font-size:.8rem; color:var(--muted); }
-.mpg-seg { display:flex; border-left:1px solid var(--line); }
-.mpg-seg button { border:0; background:#fff; padding:0 16px; font:600 .8rem var(--font); color:var(--muted); cursor:pointer; border-left:1px solid var(--line); transition:background .12s,color .12s; }
-.mpg-seg button:first-child { border-left:0; }
-.mpg-seg button:hover { background:var(--panel); color:var(--ink); }
-.mpg-seg button.on { background:var(--blue); color:#fff; }
-.mpg-reset { border:0; border-left:1px solid var(--line); background:#fff; padding:0 16px; font:600 .8rem var(--font); color:var(--ink); cursor:pointer; display:flex; align-items:center; gap:6px; }
-.mpg-reset:hover { background:var(--panel); }
+.mpg-sugg .n i { color:#198754; font-size:.95rem; }
+.mpg-sugg .empty { padding:12px; font-size:.8rem; color:var(--muted); }
 
-.mpg-cols { display:grid; grid-template-columns:minmax(0,1fr) 300px 200px; gap:28px 32px; padding:24px 0 48px; align-items:start; }
+.mpg-cols { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:20px; padding-top:20px; align-items:stretch; }   /* same 20px gap everywhere */
 
-/* Map */
-.mpg-map-wrap { position:relative; isolation:isolate; border:1px solid var(--line); background:#eef1f5; height:calc(100vh - 230px); min-height:460px; }
+/* Map: as tall as the panel + graphs beside it */
+.mpg-map-wrap { position:relative; isolation:isolate; border:1px solid var(--line); border-radius:2px; overflow:hidden; background:#eef1f5; min-height:600px; }
 #mpgMap { position:absolute; inset:0; }
 .mpg-msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:.85rem; z-index:500; background:#eef1f5; }
+#mpgMap .leaflet-overlay-pane { transition:opacity .2s; }
+#mpgMap.close-up .leaflet-overlay-pane { opacity:.25; }      /* near the houses: the streets show through the colors */
 .mpg-tiles { filter:grayscale(1) brightness(1.04) contrast(.92); }
-.mpg-legend { position:absolute; left:10px; bottom:10px; z-index:450; background:#fff; border:1px solid var(--line); padding:6px 10px; display:flex; gap:14px; font-size:.72rem; color:var(--muted); }
-.mpg-key { display:inline-flex; align-items:center; gap:6px; }
-.mpg-key i { width:18px; height:10px; display:inline-block; }
+.mpg-legend { position:absolute; left:10px; bottom:26px; z-index:450; background:#fff; border:1px solid var(--line); border-radius:2px; padding:6px 10px; display:grid; gap:3px; font-size:.72rem; color:var(--muted); }
+.mpg-key { display:flex; align-items:center; gap:7px; }
+.mpg-key i { width:18px; height:10px; flex:none; }
 .mpg-key .k-on  { border:2px solid var(--blue); background:rgba(38,49,253,.25); }
 .mpg-key .k-off { border:1px dashed #9aa0b5; }
 .mpg-key .k-aid { border:1px solid #e0a800; background:linear-gradient(to top, #ffc107 0 40%, #b9bdff 40% 100%); }
-/* No black focus box when a shape is clicked */
-#mpgMap .leaflet-interactive:focus { outline:none; }
-.mpg-key .k-bgy { border:1px solid var(--blue); background:rgba(38,49,253,.2); }
-
-/* Assistance (yellow) */
-.mpg-aid { display:inline-flex; align-items:center; gap:4px; font-size:.68rem; font-weight:700; color:#7a5b00; background:#fff3cd; border:1px solid #ffe08a; padding:0 6px; border-radius:2px; line-height:1.6; }
-.mpg-info .aid-row td { background:#fff8e1; }
-.mpg-info .aid-row td:first-child { padding-left:8px; }
-.mpg-info .aid-row td:last-child { padding-right:8px; }
-.mpg-aidbar { height:8px; background:var(--panel); margin:8px 0 2px; position:relative; }
-.mpg-aidbar b { position:absolute; left:0; top:0; bottom:0; background:#ffc107; }
-.mpg-aidcap { font-size:.72rem; color:var(--muted); }
-.mpg-brgy .r { grid-template-columns:1fr 70px 52px !important; }
-.mpg-brgy .r i { position:relative; }
-.mpg-brgy .r i em { position:absolute; left:0; top:0; bottom:0; background:#ffc107; }
-.mpg-brgy .r.has-aid span:first-child { font-weight:700; color:#7a5b00; }
-.mpg-brgy .r.has-aid { background:#fff8e1; padding-left:6px; }
-.mpg-brgy .r.pick { outline:2px solid var(--blue); outline-offset:-2px; }
-.mpg-brgy .r:not(.off) { cursor:pointer; }
-.mpg-brgy .r:not(.off):hover { background:#f6f7ff; }
-.mpg-brgy .r.off span:first-child::after { content:' *'; color:var(--muted); }
-.mpg-item small .mpg-aid { margin-left:6px; font-size:.68rem; font-weight:700; color:#7a5b00; }
-.mpg-item.aid { background:#fff8e1; }
-.mpg-item.aid:hover { background:#fff3cd; }
-.mpg-item.aid.on { background:#fff3cd; box-shadow:none; }
-.mpg-ov .k.aidk { background:#fff8e1; }
-.mpg-ov .k.aidk small { display:block; font-size:.7rem; color:#7a5b00; font-weight:600; }
+#mpgMap .leaflet-interactive:focus { outline:none; }   /* no black focus box when a shape is clicked */
 .mpg-tip { font:500 .78rem var(--font); line-height:1.45; }
 .mpg-tip b { display:block; font-size:.85rem; }
+.mpg [hidden] { display:none !important; }
+.mpg-aid { display:inline-block; font-size:.68rem; font-weight:700; color:#7a5b00; background:#fff3cd; border:1px solid #ffe08a; padding:0 6px; border-radius:2px; line-height:1.6; }
 
-/* Side: selected municipality + list */
-.mpg-side { position:sticky; top:16px; display:flex; flex-direction:column; border:1px solid var(--line); background:#fff; max-height:calc(100vh - 230px); min-height:460px; }
-.mpg-info { border-bottom:1px solid var(--line); padding:14px 16px; }
-.mpg-info .t { font-size:.68rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
-.mpg-info h3 { font-size:1.05rem; font-weight:700; margin:2px 0 10px; line-height:1.25; }
-.mpg-info .empty { font-size:.82rem; color:var(--muted); }
-.mpg-info table { width:100%; border-collapse:collapse; font-size:.82rem; }
-.mpg-info td { padding:5px 0; border-bottom:1px solid var(--line); }
-.mpg-info td:last-child { text-align:right; font-weight:600; }
-.mpg-brgy { margin-top:10px; max-height:150px; overflow-y:auto; }
-.mpg-brgy .r { display:grid; grid-template-columns:1fr 70px 34px; gap:8px; align-items:center; font-size:.74rem; padding:2px 0; }
-.mpg-brgy .r span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.mpg-brgy .r i { display:block; height:8px; background:var(--panel); }
-.mpg-brgy .r i b { display:block; height:100%; background:var(--blue); }
-.mpg-brgy .r span:last-child { text-align:right; color:var(--muted); }
-.mpg-list-head { padding:9px 16px; border-bottom:1px solid var(--line); font-size:.68rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); display:flex; justify-content:space-between; background:var(--panel); }
-.mpg-list { flex:1; overflow-y:auto; min-height:0; }
-.mpg-item { width:100%; display:grid; grid-template-columns:1fr auto; gap:0 10px; padding:9px 16px; border:0; border-bottom:1px solid var(--line); background:#fff; text-align:left; cursor:pointer; font:inherit; color:var(--ink); transition:background .12s; }
-.mpg-item:hover { background:#f6f7ff; }
-.mpg-item.on { background:#e9ebff; }
-.mpg-item b { font-size:.84rem; font-weight:600; }
-.mpg-item span { font-size:.84rem; font-weight:700; color:var(--blue); }
-.mpg-item small { grid-column:1 / -1; font-size:.72rem; color:var(--muted); }
-.mpg-item.none b, .mpg-item.none span { color:var(--muted); font-weight:500; }
-.mpg-item[hidden] { display:none; }
+/* Houses from the Map Editor: blue pin = no photo yet, green = with photo */
+.hs-pin { display:flex; align-items:center; justify-content:center; width:28px; height:28px; border:2px solid #fff; border-radius:50% 50% 50% 0; background:var(--blue); color:#fff; font-size:.8rem; transform:rotate(-45deg); box-shadow:0 2px 6px rgba(0,0,0,.35); }
+.hs-pin.photo { background:#198754; }
+.hs-pin i { transform:rotate(45deg); line-height:1; }
+.hs-group { display:flex; align-items:center; justify-content:center; width:36px; height:36px; border:3px solid #fff; border-radius:50%; background:#198754; color:#fff; font:700 .78rem var(--font); box-shadow:0 2px 6px rgba(0,0,0,.35); }
+.hs-show { display:flex; align-items:center; gap:7px; margin-top:2px; padding-top:5px; border-top:1px solid var(--line); color:var(--ink); cursor:pointer; }
+.hs-show input { width:14px; height:14px; margin:0 2px; accent-color:var(--blue); }
+#mpgMap .leaflet-popup-content-wrapper { border-radius:2px; padding:0; overflow:hidden; }
+#mpgMap .leaflet-popup-content { width:230px !important; margin:0; font:.8rem/1.45 var(--font); color:var(--ink); }
+#mpgMap .leaflet-popup-close-button { width:28px; height:28px; font-size:20px; line-height:26px; color:var(--ink); background:#fff; }
+.hs-pop img { display:block; width:100%; height:140px; object-fit:cover; background:var(--panel); }
+.hs-pop div { padding:12px 14px; }
+.hs-pop.bare div { padding-right:32px; }
+.hs-pop b { display:block; font-size:.88rem; overflow-wrap:anywhere; }
+.hs-pop span { display:block; color:var(--muted); }
+#mpgMap .hs-zoom { display:flex; align-items:center; justify-content:center; gap:7px; width:100%; height:36px; margin-top:10px; border:1px solid var(--blue); border-radius:2px; background:#fff; color:var(--blue); font:600 .8rem var(--font); cursor:pointer; }
+#mpgMap .hs-zoom:hover { background:var(--blue); color:#fff; }
+#mpgMap .hs-pop a { display:inline-block; margin-top:8px; color:var(--blue); font-weight:600; text-decoration:none; }
 
-/* Overview */
-.mpg-ov { position:sticky; top:16px; }
-.mpg-ov h4 { font-size:.68rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 8px; }
-.mpg-ov .k { border:1px solid var(--line); padding:10px 12px; }
-.mpg-ov .k + .k { border-top:0; }
-.mpg-ov .k b { display:block; font-size:1.35rem; line-height:1.15; }
-.mpg-ov .k span { font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
-.mpg-ov .cov { margin-top:14px; }
-.mpg-ov .cov .bar { height:8px; background:var(--panel); margin:6px 0 4px; }
-.mpg-ov .cov .bar b { display:block; height:100%; background:var(--blue); }
-.mpg-ov .cov small { font-size:.72rem; color:var(--muted); }
-.mpg-ov .note { margin-top:14px; font-size:.72rem; color:var(--muted); line-height:1.45; }
+/* Totals of the selected place: white with the light border */
+.mpg-side { display:flex; flex-direction:column; gap:20px; min-width:0; }
+.mpg-info { border:1px solid var(--line); border-radius:2px; background:#fff; }
+.mpg-card { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:14px 16px 10px; }
+.mpg-card small { display:block; margin-top:2px; font-size:.8rem; color:var(--muted); }
+.mpg-back { flex:none; display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 10px; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font:500 .75rem var(--font); cursor:pointer; transition:border-color .15s, color .15s; }
+.mpg-back:hover, .mpg-back:focus-visible { border-color:var(--blue); color:var(--blue); outline:none; }
+.mpg-meta { font-size:.82rem; }
+.mpg-meta div { display:flex; justify-content:space-between; gap:12px; padding:9px 16px; border-top:1px solid var(--line); }
+.mpg-meta span { color:var(--muted); }
+.mpg-meta b { font-weight:600; text-align:right; }
 
-@media (max-width:1100px) { .mpg-cols { grid-template-columns:minmax(0,1fr) 280px 180px; gap:24px; } }
-@media (max-width:991px) {
-    .mpg-cols { grid-template-columns:1fr; }
-    .mpg-map-wrap { height:60vh; min-height:360px; }
-    .mpg-side, .mpg-ov { position:static; max-height:none; }
-    .mpg-list { max-height:360px; }
-    .mpg-ov { display:grid; grid-template-columns:repeat(3,1fr); gap:0; }
-    .mpg-ov h4, .mpg-ov .cov, .mpg-ov .note { grid-column:1 / -1; }
-    .mpg-ov .k + .k { border-top:1px solid var(--line); border-left:0; }
+/* Graphs */
+.graph-card { flex:1; display:flex; flex-direction:column; min-height:330px; padding:14px; border:1px solid var(--line); border-radius:2px; background:#fff; }
+.graph-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+.graph-tab { flex:1 1 auto; height:28px; padding:0 5px; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font:500 .75rem var(--font); white-space:nowrap; cursor:pointer; transition:border-color .15s, background .15s, color .15s; }
+.graph-tab:hover, .graph-tab:focus-visible { border-color:var(--blue); color:var(--blue); outline:none; }
+.graph-tab.active { background:var(--blue); border-color:var(--blue); color:#fff; }
+.graph-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 14px; margin-bottom:6px; }
+.mpg .graph-head h3 { font-size:.92rem; }
+.graph-legend { display:flex; flex-wrap:wrap; gap:2px 12px; font-size:.75rem; color:var(--muted); }
+.graph-legend b { color:var(--ink); }
+.graph-legend i { display:inline-block; width:9px; height:9px; margin-right:5px; border-radius:50%; }
+.graph-body { position:relative; flex:1 1 250px; min-height:250px; }
+.graph-rows { position:absolute; inset:0; overflow-y:auto; scrollbar-width:thin; }
+.graph-donut { position:absolute; inset:8px 0; }
+.graph-rows[hidden], .graph-donut[hidden] { display:none; }
+.graph-row { display:grid; grid-template-columns:42% minmax(0,1fr) 44px; gap:10px; align-items:center; width:100%; min-height:30px; padding:3px 6px 3px 0; border:0; background:none; color:var(--ink); font:.76rem/1.3 var(--font); text-align:left; cursor:pointer; }
+.graph-row:hover, .graph-row.on { background:#eef0ff; }   /* hover: slight background only */
+.graph-row.plain { grid-template-columns:78px minmax(0,1fr) 48px; min-height:38px; cursor:default; }
+.graph-row.plain:hover { background:none; }
+.graph-row.on, .graph-row:focus-visible { box-shadow:inset 0 0 0 1px var(--blue); outline:none; }   /* selected place: also the blue border */
+.graph-row > span { padding-left:6px; overflow-wrap:anywhere; }
+.graph-row small { display:block; font-size:.7rem; color:var(--muted); }
+.graph-row .bar { display:block; position:relative; height:12px; background:var(--blue); }
+.graph-row .bar em { position:absolute; left:0; top:0; bottom:0; background:#ffc107; }
+.graph-row b { font-size:.8rem; font-weight:600; text-align:right; font-variant-numeric:tabular-nums; }
+.graph-row.zero { color:var(--muted); }
+.graph-row.zero b { font-weight:500; }
+.graph-empty { padding:24px 6px; font-size:.82rem; color:var(--muted); }
+.graph-note { margin-top:6px; font-size:.72rem; color:var(--muted); }
+.graph-note:empty { display:none; }
+.mpg-note { font-size:.72rem; line-height:1.45; color:var(--muted); }
+.mpg-note:empty { display:none; }
+
+@media (max-width:1100px) { .mpg-cols { grid-template-columns:minmax(0,1fr) 350px; } }
+@media (min-width:861px) and (max-width:1100px), (max-width:480px) { .graph-tabs { gap:4px; } .graph-tab { padding:0 3px; font-size:.7rem; } }   /* all tabs on one line */
+@media (max-width:860px) {
+    .mpg-cols { grid-template-columns:minmax(0,1fr); }
+    .mpg-map-wrap { height:60vh; min-height:380px; }
+    .graph-body { flex-basis:300px; }
 }
-@media (max-width:575px) { .mpg { padding:0 12px; } .mpg-bar { flex-wrap:wrap; } .mpg-bar .mpg-search { flex-basis:100%; border-bottom:1px solid var(--line); } .mpg-seg { border-left:0; flex:1; } .mpg-seg button { flex:1; } }
+@media (max-width:767px) { .mpg-bar { grid-template-columns:1fr 1fr; } .mpg-bar .f-g:first-child { grid-column:1 / -1; } }
+@media (max-width:575px) { .mpg { padding:20px 12px 48px; } }
 </style>
 </head>
 <body>
@@ -233,20 +399,31 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
 
 <div class="mpg">
 
-    <!-- Filter bar -->
-    <div class="mpg-bar">
-        <label class="mpg-search">
-            <i class="bi bi-search"></i>
-            <input type="text" id="mpgSearch" placeholder="" autocomplete="off">
-            <div class="mpg-sugg" id="mpgSugg" hidden></div>
-        </label>
-        <div class="mpg-seg" id="mpgShow">
-            <button type="button" data-show="all" class="on">All</button>
-            <button type="button" data-show="with">With residents</button>
-            <button type="button" data-show="aid">With assistance</button>
-            <button type="button" data-show="none">No residents</button>
+    <div class="mpg-top">
+        <div>
+            <h3>Find a Place</h3>
+            <p class="mpg-lead">Search a municipality, barangay or name, or click a place on the map.</p>
         </div>
-        <button type="button" class="mpg-reset" id="mpgReset"><i class="bi bi-arrow-counterclockwise"></i> Reset</button>
+        <?php if ($canEditMap): ?><a class="s-btn" href="map_editor.php"><i class="bi bi-pencil-square"></i>Edit map</a><?php endif; ?>
+    </div>
+
+    <!-- Filters -->
+    <div class="mpg-bar">
+        <div class="f-g mpg-search">
+            <label for="mpgSearch">Municipality, barangay or name</label>
+            <input type="text" id="mpgSearch" autocomplete="off">
+            <div class="mpg-sugg" id="mpgSugg" hidden></div>
+        </div>
+        <div class="f-g">
+            <label for="mpgShow">Show</label>
+            <select id="mpgShow">
+                <option value="all">— All —</option>
+                <option value="with">With residents</option>
+                <option value="aid">With assistance</option>
+                <option value="none">No residents</option>
+            </select>
+        </div>
+        <button type="button" class="s-btn" id="mpgReset"><i class="bi bi-arrow-counterclockwise"></i> Reset</button>
     </div>
 
     <div class="mpg-cols">
@@ -256,38 +433,38 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
             <div id="mpgMap"></div>
             <div class="mpg-msg" id="mpgMsg">Loading map…</div>
             <div class="mpg-legend">
-                <span class="mpg-key"><i class="k-aid"></i> Yellow = % of residents assisted</span>
-                <span class="mpg-key"><i class="k-bgy"></i> Barangay with residents</span>
-                <span class="mpg-key"><i class="k-on"></i> Town with residents</span>
+                <span class="mpg-key"><i class="k-on"></i> With residents</span>
+                <span class="mpg-key"><i class="k-aid"></i> Yellow part = assisted</span>
                 <span class="mpg-key"><i class="k-off"></i> No residents yet</span>
+                <?php if ($canEditMap): ?><label class="hs-show" id="hsShow" hidden><input type="checkbox" id="hsOn" checked><span>Houses (<span id="hsN">0</span>)</span></label><?php endif; ?>
             </div>
         </div>
 
-        <!-- Selected municipality + list -->
         <div class="mpg-side">
-            <div class="mpg-info" id="mpgInfo">
-                <div class="t">Municipality</div>
-                <h3>Eastern Samar</h3>
-                <div class="empty">Click an area on the map or a name below to see its residents and barangays.</div>
-            </div>
-            <div class="mpg-list-head"><span>Municipality</span><span>Residents</span></div>
-            <div class="mpg-list" id="mpgList"></div>
-        </div>
+            <!-- Totals of the whole province, or of the selected municipality -->
+            <div class="mpg-info" id="mpgInfo"></div>
 
-        <!-- Overview -->
-        <aside class="mpg-ov">
-            <h4>Overview</h4>
-            <div class="k"><b><?= number_format($totalResidents) ?></b><span>Residents</span></div>
-            <div class="k aidk"><b><?= number_format($totalAssisted) ?></b><span>Assisted residents</span><small><?= $assistedPct ?>% of <?= number_format($totalResidents) ?> residents</small></div>
-            <div class="k"><b><?= number_format($totalHouseholds) ?></b><span>Households</span></div>
-            <div class="k"><b id="mpgWith">0</b><span>Areas with residents</span></div>
-            <div class="cov">
-                <h4 style="margin:0;">Coverage</h4>
-                <div class="bar"><b id="mpgCovBar" style="width:0%"></b></div>
-                <small id="mpgCovText">0 of 23 municipalities</small>
+            <!-- Graphs (one at a time) -->
+            <div class="graph-card">
+                <div class="graph-tabs" id="graphTabs" role="group" aria-label="Choose a graph">
+                    <button type="button" class="graph-tab active" data-graph="towns" aria-pressed="true">Municipality</button>
+                    <button type="button" class="graph-tab" data-graph="bgy" aria-pressed="false">Barangay</button>
+                    <button type="button" class="graph-tab" data-graph="age" aria-pressed="false">Age</button>
+                    <button type="button" class="graph-tab" data-graph="vote" aria-pressed="false">Voting</button>
+                    <button type="button" class="graph-tab" data-graph="aid" aria-pressed="false">Assistance</button>
+                </div>
+                <div class="graph-head">
+                    <h3 id="graphTitle"></h3>
+                    <div class="graph-legend" id="graphLegend"></div>
+                </div>
+                <div class="graph-body">
+                    <div class="graph-rows" id="graphRows"></div>
+                    <div class="graph-donut" id="graphDonut" hidden><canvas id="graphCanvas" role="img"></canvas></div>
+                </div>
+                <div class="graph-note" id="graphNote"></div>
             </div>
-            <div class="note" id="mpgNote"></div>
-        </aside>
+            <div class="mpg-note" id="mpgNote"></div>
+        </div>
 
     </div>
 </div>
@@ -299,6 +476,8 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
 <script type="application/json" id="esData"><?= json_encode((object)$mapData, JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 (function () {
     'use strict';
@@ -321,6 +500,7 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
 
     var geo  = JSON.parse(document.getElementById('esGeo').textContent);
     var data = JSON.parse(document.getElementById('esData').textContent || '{}') || {};
+    var bgyGeo = JSON.parse(document.getElementById('esBgy').textContent);
 
     var gradients = [], gid = 0;
     Object.keys(data).forEach(function (k) {
@@ -333,7 +513,7 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
     var maxRes = 1;
     Object.keys(data).forEach(function (k) { maxRes = Math.max(maxRes, data[k].residents || 0); });
 
-    var map = L.map('mpgMap', { zoomControl: true });
+    var map = L.map('mpgMap', { zoomControl: true, zoomSnap: .25 });      // fine zoom steps, so the province fills the map
     // OpenStreetMap tiles: free, no API key
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, className: 'mpg-tiles',
@@ -389,7 +569,6 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
     map.createPane('bgy');
     map.getPane('bgy').style.zIndex = 450;
     var bgyRenderer = L.svg({ pane: 'bgy' });
-    var bgyGeo = JSON.parse(document.getElementById('esBgy').textContent);
     var bgyLayers = {};   // muni key -> [{ layer, rec, style }]
 
     function bStyle(rec, on, id) {
@@ -459,22 +638,8 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
     map.fitBounds(all.getBounds(), { padding: [16, 16] });
     msg.style.display = 'none';
 
-    // List
-    rows.sort(function (a, b) { return (b.a - a.a) || (b.r - a.r) || a.name.localeCompare(b.name); });
-    var list = document.getElementById('mpgList');
-    list.innerHTML = rows.map(function (x) {
-        return '<button type="button" class="mpg-item' + (x.r ? '' : ' none') + (x.a ? ' aid' : '') + '" data-k="' + esc(x.k) + '" data-name="' + esc(x.name.toLowerCase()) + '" data-has="' + (x.r ? 1 : 0) + '" data-aid="' + (x.a ? 1 : 0) + '">' +
-            '<b>' + esc(x.name) + '</b><span>' + (x.r ? fmt(x.r) : '—') + '</span>' +
-            '<small>' + (x.h ? plural(x.h, 'household') : (x.r ? '' : 'No residents yet')) +
-            (x.a ? '<span class="mpg-aid"><i class="bi bi-gift-fill"></i>' + fmt(x.a) + ' assisted · ' + pct(x.a, x.r) + '</span>' : '') + '</small></button>';
-    }).join('');
-    list.addEventListener('click', function (e) { var b = e.target.closest('.mpg-item'); if (b) pick(b.getAttribute('data-k'), true); });
+    rows.sort(function (a, b) { return (b.r - a.r) || a.name.localeCompare(b.name); });
 
-    // Overview
-    var withRes = rows.filter(function (x) { return x.r > 0; }).length;
-    document.getElementById('mpgWith').textContent = withRes;
-    document.getElementById('mpgCovBar').style.width = (rows.length ? withRes / rows.length * 100 : 0) + '%';
-    document.getElementById('mpgCovText').textContent = withRes + ' of ' + rows.length + ' municipalities';
     // Records whose municipality name matches no area on the map (typos, other provinces)
     var stray = Object.keys(data).filter(function (k) { return !matched[k] && data[k].residents; });
     function strayBarangays() {
@@ -495,47 +660,237 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
             ' not shown: municipality name not on the map (' + stray.map(function (k) { return esc(data[k].label); }).join(', ') + ').';
     }
 
-    // Selected municipality panel
+    // Every official barangay (597), with or without residents: for the search and the "x of y" counts
+    var allBgy = [], bgyCount = {};
+    L.geoJSON(bgyGeo, {
+        onEachFeature: function (f, layer) {
+            var mk = key(f.properties.m), idx = bIndex[mk] || {};
+            var rec = idx[bkey(f.properties.b)] || idx[bkeyBase(f.properties.b)] || null;
+            bgyCount[mk] = (bgyCount[mk] || 0) + 1;
+            allBgy.push({ name: f.properties.b, muni: f.properties.m, mk: mk, rec: rec,
+                          bounds: layer.getBounds(), q: f.properties.b.toLowerCase() });
+        }
+    });   // not added to the map: only used for names and positions
+
+    /* ── Panel: totals of Eastern Samar, or of the selected municipality ── */
     var info = document.getElementById('mpgInfo');
-    function renderInfo(k) {
-        var it = layers[k]; if (!it) return;
-        var d = it.info || {}, r = d.residents || 0, a = d.assisted || 0;
-        var html = '<div class="t">Municipality</div><h3>' + esc(it.name) + '</h3>';
-        if (!r && !d.households) {
-            info.innerHTML = html + '<div class="empty">No residents recorded here yet.</div>';
-            return;
+    var total = { residents: 0, households: 0, assisted: 0, given: 0 };
+    Object.keys(data).forEach(function (k) { Object.keys(total).forEach(function (f) { total[f] += data[k][f] || 0; }); });
+
+    function renderInfo() {
+        var it = selected && layers[selected], d = it ? (it.info || {}) : total;
+        var withRes, all, label;
+        if (it) {
+            label = 'Barangays with residents'; all = bgyCount[selected] || 0;
+            withRes = allBgy.filter(function (x) { return x.mk === selected && x.rec && x.rec.res > 0; }).length;
+        } else {
+            label = 'Municipalities with residents'; all = rows.length;
+            withRes = rows.filter(function (x) { return x.r > 0; }).length;
         }
-        html += '<table>' +
-            '<tr><td>Residents</td><td>' + fmt(r) + '</td></tr>' +
-            '<tr><td>Households</td><td>' + fmt(d.households) + '</td></tr>' +
-            '<tr><td>Household heads</td><td>' + fmt(d.heads) + '</td></tr>' +
-            '<tr' + (a ? ' class="aid-row"' : '') + '><td>Assisted residents</td><td>' + fmt(a) + ' / ' + fmt(r) + '</td></tr>' +
-            (d.given ? '<tr class="aid-row"><td>Assistance given</td><td>' + fmt(d.given) + '</td></tr>' : '') +
-            '</table>' +
-            '<div class="mpg-aidbar"><b style="width:' + (r ? a / r * 100 : 0) + '%"></b></div>' +
-            '<div class="mpg-aidcap">' + (a ? pct(a, r) + ' of residents received assistance' : 'No assistance recorded yet') + '</div>';
-        // Barangays: bar = residents, yellow part = residents who received assistance
-        var br = d.barangays || {}, names = Object.keys(br);
-        if (names.length) {
-            var top = 1;
-            names.forEach(function (b) { top = Math.max(top, br[b][0] || 0); });
-            html += '<div class="mpg-brgy">' + names.map(function (b) {
-                var res = br[b][0] || 0, aid = br[b][1] || 0;
-                var rec = (bIndex[k] || {})[bkey(b)];
-                var off = rec && !rec.onMap;
-                return '<div class="r' + (aid ? ' has-aid' : '') + (off ? ' off' : '') + '" data-b="' + bkey(b) + '" title="' + esc(b) + ': ' + fmt(aid) + ' of ' + fmt(res) + ' assisted' + (off ? ' (barangay name not found on the map)' : '') + '">' +
-                    '<span>' + esc(b) + '</span>' +
-                    '<i><b style="width:' + (res / top * 100) + '%"></b><em style="width:' + (aid / top * 100) + '%"></em></i>' +
-                    '<span>' + (aid ? fmt(aid) + '/' : '') + fmt(res) + '</span></div>';
-            }).join('') + '</div>';
+        var line = function (a, b) { return '<div><span>' + a + '</span><b>' + b + '</b></div>'; };
+        info.innerHTML = '<div class="mpg-card"><div><h3>' + esc(it ? it.name : 'Eastern Samar') + '</h3><small>' + (it ? 'Eastern Samar' : 'Whole province') + '</small></div>' +
+            (it ? '<button type="button" class="mpg-back" id="mpgBack"><i class="bi bi-arrow-left"></i>All</button>' : '') + '</div>' +
+            '<div class="mpg-meta">' + line('Residents', fmt(d.residents)) + line('Households', fmt(d.households)) +
+            line('Assistance given', fmt(d.given)) + line(label, fmt(withRes) + ' of ' + fmt(all)) + '</div>';
+    }
+    info.addEventListener('click', function (e) { if (e.target.closest('#mpgBack')) showAll(); });
+
+    /* ── Graphs ──
+       Municipality : residents per town (click = open it on the map)
+       Barangay     : residents per barangay of the selected town, or the biggest ones in the province
+       Age, Voting, Assistance : see scope() */
+    var tab = 'towns', shownTown = {}, selBgy = null, chart = null;
+    var gRows = document.getElementById('graphRows'), gDonut = document.getElementById('graphDonut');
+    rows.forEach(function (x) { shownTown[x.k] = true; });
+
+    function rowHtml(o, top) {
+        return '<button type="button" class="graph-row' + (o.r ? '' : ' zero') + (o.on ? ' on' : '') + '" data-k="' + esc(o.k) + '"' + (o.b != null ? ' data-b="' + esc(o.b) + '"' : '') +
+            ' title="' + esc(o.name + ': ' + plural(o.r, 'resident') + (o.a ? ', ' + fmt(o.a) + ' assisted (' + pct(o.a, o.r) + ')' : '') + (o.off ? '. This barangay name is not on the map.' : '')) + '">' +
+            '<span>' + esc(o.name) + (o.off ? ' *' : '') + (o.sub ? '<small>' + esc(o.sub) + '</small>' : '') + '</span>' +
+            '<span style="padding:0;">' + (o.r ? '<i class="bar" style="width:' + Math.max(1, o.r / top * 100) + '%"><em style="width:' + (o.a / o.r * 100) + '%"></em></i>' : '') + '</span>' +
+            '<b>' + (o.r ? fmt(o.r) : '0') + '</b></button>';
+    }
+    function bgyRows(mk) {
+        var br = (data[mk] || {}).barangays || {};
+        return Object.keys(br).map(function (b) {
+            var rec = (bIndex[mk] || {})[bkey(b)];
+            return { k: mk, b: b, name: b, r: br[b][0] || 0, a: br[b][1] || 0, off: !(rec && rec.onMap), on: mk === selected && b === selBgy };
+        });
+    }
+    /* What Age, Voting and Assistance count: the selected barangay or town; else the places found
+       by the search / Show filter; else the whole province. b = only these barangays of the town */
+    function scope() {
+        if (selected) {
+            var town = layers[selected].name;
+            return selBgy ? { name: selBgy + ', ' + town, parts: [{ k: selected, b: [selBgy] }] } : { name: town, parts: [{ k: selected }] };
         }
-        info.innerHTML = html;
+        var q = placeText();
+        if (!q && show === 'all') return { name: 'Eastern Samar', parts: Object.keys(data).map(function (k) { return { k: k }; }) };
+        return { name: q ? '“' + search.value.trim() + '”' : { 'with': 'Places With Residents', aid: 'Places With Assistance', none: 'Places Without Residents' }[show],
+                 parts: rows.filter(function (x) { return shownTown[x.k]; }).map(function (x) { return { k: x.k, b: foundIn(x) }; }) };
+    }
+    // Searched for a barangay: only the barangays with that name count, not their whole town (undefined = whole town)
+    // The search text, when it is a place. While a person's name is searched, the map and graphs are not filtered
+    var person = null, placeMemo = {};
+    function placeText() {
+        var q = search.value.trim().toLowerCase();
+        if (!q || person) return '';
+        if (!(q in placeMemo)) placeMemo[q] = rows.some(function (x) { return x.name.toLowerCase().indexOf(q) !== -1; }) || allBgy.some(function (b) { return b.q.indexOf(q) !== -1; });
+        return placeMemo[q] ? q : '';
+    }
+    function foundIn(x) {
+        var q = placeText();
+        if (!q || x.name.toLowerCase().indexOf(q) !== -1) return undefined;
+        var hit = {};
+        allBgy.forEach(function (b) { if (b.mk === x.k && b.rec && b.q.indexOf(q) !== -1) hit[b.rec.name] = true; });
+        return Object.keys((data[x.k] || {}).barangays || {}).filter(function (b) { return hit[b] || b.toLowerCase().indexOf(q) !== -1; });
     }
 
+    /* Age groups + voting status, loaded when one of those graphs is first opened */
+    var stats = null, statsState = '';      // '' | 'loading' | 'failed'
+    var AGES = ['<20', '20-29', '30-39', '40-49', '50-59', '60-69', '70-79', '80+'];
+    function loadStats() {
+        if (statsState === 'loading') return;
+        statsState = 'loading';
+        fetch(location.pathname + '?stats=1', { credentials: 'same-origin', cache: 'no-store' })
+            .then(function (x) { return x.json(); })
+            .then(function (x) { if (!x.ok) throw new Error('stats'); stats = x; statsState = ''; })
+            .catch(function () { statsState = 'failed'; })
+            .then(function () { if (tab === 'age' || tab === 'vote') drawGraph(); });
+    }
+    function statsOf(parts) {
+        var out = { m: AGES.map(function () { return 0; }), f: AGES.map(function () { return 0; }), x: [0, 0], v: [0, 0, 0, 0] };
+        parts.forEach(function (p) {
+            var t = stats.towns[p.k] || {};
+            (p.b || Object.keys(t)).forEach(function (b) {
+                if (t[b]) Object.keys(out).forEach(function (f) { out[f] = out[f].map(function (n, i) { return n + (t[b][f][i] || 0); }); });
+            });
+        });
+        return out;
+    }
+    function assistOf(parts) {
+        var res = 0, yes = 0;
+        parts.forEach(function (p) {
+            var d = data[p.k] || {};
+            if (!p.b) { res += d.residents || 0; yes += d.assisted || 0; return; }
+            p.b.forEach(function (b) { var n = (d.barangays || {})[b] || [0, 0]; res += n[0]; yes += n[1]; });
+        });
+        return { residents: res, assisted: yes };
+    }
+    function drawStats() {
+        var sc = scope(), place = sc.name, title = document.getElementById('graphTitle'), lg = document.getElementById('graphLegend');
+        var say = function (t) { gRows.hidden = false; gDonut.hidden = true; gRows.innerHTML = '<div class="graph-empty">' + t + '</div>'; };
+        title.textContent = (tab === 'age' ? 'Residents by Age in ' : 'Voting Status in ') + place;
+        lg.innerHTML = '';
+        if (!stats) {
+            if (statsState === 'failed') { say('Could not load this graph. Click the tab to try again.'); return; }
+            say('Loading…'); loadStats(); return;
+        }
+        var s = statsOf(sc.parts), sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+        if (tab === 'vote') {
+            if (!stats.voting) { say('The voters\' list could not be loaded.'); return; }
+            var all = sum(s.v), max = Math.max.apply(null, s.v.concat(1));
+            if (!all) { say('No residents found here.'); return; }
+            gRows.hidden = false; gDonut.hidden = true;
+            gRows.innerHTML = [['SPG', '#15803d'], ['MFA', '#b91c1c'], ['Undecided', '#ffc107'], ['Other', '#6c757d']].map(function (x, i) {
+                var n = s.v[i];
+                return '<div class="graph-row plain" title="' + x[0] + ': ' + fmt(n) + ' (' + pct(n, all) + ')"><span>' + x[0] + '</span><span style="padding:0;">' +
+                    (n ? '<i class="bar" style="width:' + Math.max(1, n / max * 100) + '%;background:' + x[1] + '"></i>' : '') + '</span><b>' + fmt(n) + '</b></div>';
+            }).join('');
+            return;
+        }
+        var left = [s.x[0] ? fmt(s.x[0]) + ' without an age' : '', s.x[1] ? fmt(s.x[1]) + ' without a gender' : ''].filter(Boolean).join(', ');
+        document.getElementById('graphNote').textContent = left ? left + ' (not in the graph)' : '';
+        if (!sum(s.m) && !sum(s.f)) { say(left ? 'No resident here has both an age and a gender recorded.' : 'No residents found here.'); return; }
+        if (typeof Chart === 'undefined') { say('Could not load the graph. Check your connection and refresh.'); return; }
+        var sets = [['Male', '#0284c7', s.m], ['Female', '#db2777', s.f]], text = { font: { size: 10 }, color: '#6b6a66' };
+        lg.innerHTML = sets.map(function (x) { return '<span><i style="background:' + x[1] + '"></i>' + x[0] + '</span>'; }).join('');
+        gRows.hidden = true; gDonut.hidden = false;
+        var cv = document.getElementById('graphCanvas');
+        cv.setAttribute('aria-label', title.textContent + ': ' + sets.map(function (x) { return x[0] + ' ' + AGES.map(function (a, i) { return a + ' ' + x[2][i]; }).join(', '); }).join('; '));
+        chart = new Chart(cv, {
+            type: 'line',
+            data: { labels: AGES, datasets: sets.map(function (x) { return { label: x[0], data: x[2], borderColor: x[1], backgroundColor: x[1], borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, cubicInterpolationMode: 'monotone' }; }) },
+            options: { responsive: true, maintainAspectRatio: false, animation: { duration: 300 }, interaction: { mode: 'index', intersect: false },
+                plugins: { legend: { display: false }, tooltip: { callbacks: { title: function (t) { return 'Age ' + t[0].label; } } } },
+                scales: { x: { grid: { display: false }, ticks: Object.assign({ autoSkip: false, maxRotation: 0 }, text) },
+                          y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,.06)' }, ticks: Object.assign({ precision: 0, maxTicksLimit: 6 }, text) } } }
+        });
+    }
+    function drawGraph() {
+        var it = selected && layers[selected], list = [], title, empty = '';
+        document.querySelectorAll('#graphTabs .graph-tab').forEach(function (b) {
+            var on = b.getAttribute('data-graph') === tab;
+            b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        gRows.hidden = tab === 'aid'; gDonut.hidden = tab !== 'aid';
+        if (chart) { chart.destroy(); chart = null; }
+        document.getElementById('graphNote').textContent = '';
+        if (tab === 'age' || tab === 'vote') { drawStats(); return; }
+        var legend = [['Residents', '#2631fd'], ['Assisted', '#ffc107']];
+
+        if (tab === 'aid') {
+            var sc = scope(), d = assistOf(sc.parts), res = d.residents, yes = d.assisted;
+            title = 'Assistance in ' + sc.name;
+            legend = [['With assistance', '#ffc107', yes], ['None yet', '#c3c7cf', res - yes]];
+            if (!res) { gRows.hidden = false; gDonut.hidden = true; gRows.innerHTML = '<div class="graph-empty">No residents found here.</div>'; legend = []; }
+            else if (typeof Chart !== 'undefined') {
+                var cv = document.getElementById('graphCanvas');
+                cv.setAttribute('aria-label', title + ': ' + fmt(yes) + ' with assistance, ' + fmt(res - yes) + ' none yet');
+                chart = new Chart(cv, {
+                    type: 'doughnut',
+                    data: { labels: ['With assistance', 'None yet'], datasets: [{ data: [yes, res - yes], backgroundColor: ['#ffc107', '#c3c7cf'], borderColor: '#fff', borderWidth: yes && res - yes ? 2 : 0 }] },
+                    options: { responsive: true, maintainAspectRatio: false, cutout: '62%', animation: { duration: 300 },
+                        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { return c.label + ': ' + fmt(c.raw) + ' (' + pct(c.raw, res) + ')'; } } } } }
+                });
+            }
+            document.getElementById('graphLegend').innerHTML = legend.map(function (x) {
+                return '<span><i style="background:' + x[1] + '"></i>' + x[0] + ' <b>' + fmt(x[2]) + '</b> (' + pct(x[2], res) + ')</span>';
+            }).join('');
+            document.getElementById('graphTitle').textContent = title;
+            return;
+        }
+        if (tab === 'towns') {
+            title = 'Residents per Municipality';
+            list = rows.filter(function (x) { return shownTown[x.k]; }).map(function (x) { return { k: x.k, name: x.name, r: x.r, a: x.a, on: x.k === selected }; });
+            empty = 'No municipality matches your search.';
+        } else if (it) {
+            title = 'Barangays in ' + it.name;
+            list = bgyRows(selected);
+            empty = 'No residents recorded here yet.';
+        } else {
+            title = 'Biggest Barangays';
+            rows.forEach(function (x) { var only = foundIn(x); if (shownTown[x.k]) list = list.concat(bgyRows(x.k).filter(function (b) { return !only || only.indexOf(b.b) !== -1; }).map(function (b) { b.sub = x.name; return b; })); });
+            empty = 'No barangay matches your search.';
+        }
+        list.sort(function (a, b) { return (b.r - a.r) || a.name.localeCompare(b.name); });
+        if (tab === 'bgy' && !it) list = list.slice(0, 15);
+        var top = list.reduce(function (m, x) { return Math.max(m, x.r); }, 1);
+        gRows.innerHTML = list.length ? list.map(function (x) { return rowHtml(x, top); }).join('') : '<div class="graph-empty">' + empty + '</div>';
+        document.getElementById('graphTitle').textContent = title;
+        document.getElementById('graphLegend').innerHTML = legend.map(function (x) { return '<span><i style="background:' + x[1] + '"></i>' + x[0] + '</span>'; }).join('');
+        var on = gRows.querySelector('.graph-row.on');
+        gRows.scrollTop = on ? Math.max(0, on.offsetTop - gRows.clientHeight / 2) : 0;
+    }
+    document.getElementById('graphTabs').addEventListener('click', function (e) {
+        var b = e.target.closest('.graph-tab'); if (!b) return;
+        tab = b.getAttribute('data-graph');
+        if (statsState === 'failed') statsState = '';      // try again
+        drawGraph();
+    });
+    // Click a bar: open that town or barangay on the map
+    gRows.addEventListener('click', function (e) {
+        var b = e.target.closest('.graph-row[data-k]'); if (!b) return;
+        var k = b.getAttribute('data-k'), name = b.getAttribute('data-b');
+        if (name === null) { clearFlash(); pick(k, true); return; }
+        var hit = allBgy.filter(function (x) { return x.mk === k && x.rec && x.rec.name === name; })[0];
+        if (hit) goBarangay(hit); else { clearFlash(); pick(k, true, name); }
+    });
+
     function pick(k, fly, brgyName) {
-        if (selected && layers[selected]) layers[selected].layer.setStyle(styleFor(layers[selected].info, false));
-        selected = k;
+        if (selected && layers[selected]) { layers[selected].layer.setStyle(styleFor(layers[selected].info, false)); layers[selected].layer.closeTooltip(); }
         var it = layers[k]; if (!it) return;
+        selected = k; selBgy = brgyName || null;
         it.layer.setStyle(styleFor(it.info, true));
         it.layer.bringToFront();
         // Thicker line on the chosen barangay
@@ -546,45 +901,37 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
             });
         });
         if (fly) map.flyToBounds(it.layer.getBounds(), { padding: [40, 40], maxZoom: 12, duration: .6 });
-        it.layer.openTooltip(it.layer.getBounds().getCenter());
-        list.querySelectorAll('.mpg-item').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-k') === k); });
-        var on = list.querySelector('.mpg-item.on'); if (on) on.scrollIntoView({ block: 'nearest' });
-        renderInfo(k);
-        if (brgyName) {
-            var row = info.querySelector('.r[data-b="' + bkey(brgyName) + '"]');
-            if (row) { row.classList.add('pick'); row.scrollIntoView({ block: 'nearest' }); }
-        }
+        if (!brgyName) it.layer.openTooltip(it.layer.getBounds().getCenter());
+        if (tab === 'towns') tab = 'bgy';      // a town is open: show its barangays
+        renderInfo(); drawGraph();
     }
-
-    // Click a barangay row in the panel: zoom to that barangay on the map
-    info.addEventListener('click', function (e) {
-        var row = e.target.closest('.mpg-brgy .r');
-        if (!row || !selected) return;
-        var hit = (bgyLayers[selected] || []).filter(function (x) { return bkey(x.rec.name) === row.getAttribute('data-b'); })[0];
-        if (!hit) return;
-        pick(selected, false, hit.rec.name);
-        map.flyToBounds(hit.layer.getBounds(), { padding: [60, 60], maxZoom: 15, duration: .6 });
-        hit.layer.openTooltip(hit.layer.getBounds().getCenter());
-    });
+    // Nothing selected (also when the search or Show filter changes, so the graphs follow the filter)
+    function unselect() {
+        clearFlash();
+        if (!selected) return;
+        layers[selected].layer.closeTooltip();
+        (bgyLayers[selected] || []).forEach(function (b) { b.picked = false; });
+        selected = null; selBgy = null;
+        renderInfo();
+    }
+    // Back to the whole province
+    function showAll() {
+        map.closePopup(); unselect();
+        if (tab === 'bgy') tab = 'towns';
+        applyFilter();
+        map.flyToBounds(all.getBounds(), { padding: [16, 16], duration: .5 });
+    }
 
     /* ── Barangay search ───────────────────────────────────────────────────
        Every official barangay (597) can be found, with or without residents. */
-    var allBgy = [];
-    L.geoJSON(bgyGeo, {
-        onEachFeature: function (f, layer) {
-            var mk = key(f.properties.m), idx = bIndex[mk] || {};
-            var rec = idx[bkey(f.properties.b)] || idx[bkeyBase(f.properties.b)] || null;
-            allBgy.push({ name: f.properties.b, muni: f.properties.m, mk: mk, rec: rec,
-                          bounds: layer.getBounds(), q: f.properties.b.toLowerCase() });
-        }
-    });   // not added to the map: only used for names and positions
     var townBgyNames = {};   // muni key -> "all barangay names" for the list filter
     allBgy.forEach(function (x) { townBgyNames[x.mk] = (townBgyNames[x.mk] || '') + '|' + x.q; });
 
+    function clearFlash() { if (flash) { map.removeLayer(flash); flash = null; } }
     var flash = null;   // dashed yellow outline for a barangay without residents
     function goBarangay(x) {
         sugg.hidden = true;
-        if (flash) { map.removeLayer(flash); flash = null; }
+        clearFlash();
         if (x.rec && x.rec.onMap) {
             pick(x.mk, false, x.rec.name);
         } else {
@@ -602,35 +949,91 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
         if (i < 0 || !q) return esc(text);
         return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
     }
+    // Places are found at once; names come from the server a moment later
+    var names = [], namesFor = '', namesState = '', namesT = null, enterWait = false;
     function renderSugg(q) {
         suggItems = []; suggAct = -1;
-        if (q.length < 2) { sugg.hidden = true; return; }
+        if (q.length < 2) { clearTimeout(namesT); namesFor = ''; sugg.hidden = true; return; }
+        if (namesFor !== q) findNames(q);
         var hits = allBgy.filter(function (x) { return x.q.indexOf(q) !== -1; });
         hits.sort(function (a, b) {
             var as = a.q.indexOf(q) === 0 ? 0 : 1, bs = b.q.indexOf(q) === 0 ? 0 : 1;
             var ar = a.rec ? a.rec.res : 0, br = b.rec ? b.rec.res : 0;
             return (as - bs) || (br - ar) || a.name.localeCompare(b.name);
         });
-        suggItems = hits.slice(0, 12);
-        if (!suggItems.length) {
-            sugg.innerHTML = '<div class="mpg-sugg-h">Barangays</div><div class="empty">No barangay matches “' + esc(q) + '”.</div>';
-            sugg.hidden = false;
-            return;
-        }
-        sugg.innerHTML = '<div class="mpg-sugg-h">Barangays' + (hits.length > 12 ? ' · first 12 of ' + hits.length : '') + '</div>' +
-            suggItems.map(function (x, i) {
+        var max = names.length ? 4 : 12, places = hits.slice(0, max), people = names.slice(0, 10), html = '';
+        suggItems = places.concat(people);
+        if (places.length) html += '<div class="mpg-sugg-h">Barangays' + (hits.length > max ? ' · first ' + max + ' of ' + hits.length : '') + '</div>' +
+            places.map(function (x, i) {
                 var r = x.rec ? x.rec.res : 0, a = x.rec ? x.rec.aid : 0;
-                return '<button type="button" data-i="' + i + '"' + (a ? ' class="aid"' : '') + '>' +
+                return '<button type="button" data-i="' + i + '"><span class="pic"><i class="bi bi-geo-alt"></i></span>' +
                     '<span><b>' + hl(x.name, q) + '</b><br><small>' + esc(x.muni) +
                     (a ? ' · ' + fmt(a) + ' assisted (' + pct(a, r) + ')' : '') + '</small></span>' +
                     '<span class="n' + (r ? '' : ' none') + '">' + (r ? plural(r, 'resident') : 'No residents') + '</span></button>';
             }).join('');
+        if (people.length) html += '<div class="mpg-sugg-h">Names' + (names.length > 10 ? ' · first 10, type more of the name' : '') + '</div>' +
+            people.map(function (x, i) {
+                return '<button type="button" data-i="' + (places.length + i) + '"><span class="pic"><img src="' + esc(x.pics[0]) + '" data-n="' + i + '" data-at="0" alt=""></span><span><b>' + hlWords(x.name, q) + '</b><br><small>' + esc([x.b, x.t].filter(Boolean).join(', ') || 'No address') + '</small></span>' +
+                    '<span class="n">' + (houseOf(x) ? '<i class="bi bi-geo-alt-fill" title="House is on the map"></i>' : '') + '</span></button>';
+            }).join('');
+        else if (namesState === 'failed') html += '<div class="empty">Names could not be loaded. Please try again.</div>';
+        else if (!places.length) html = '<div class="empty">' + (namesState === 'loading' ? 'Searching names…' : 'No place or name matches “' + esc(q) + '”.') + '</div>';
+        sugg.innerHTML = html;
         sugg.hidden = false;
+        sugg.classList.toggle('scrolls', sugg.scrollHeight > sugg.clientHeight);      // line between the list and its scroll bar
     }
+    function hlWords(text, q) {      // each typed word in blue
+        var w = q.split(/[\s,]+/).filter(Boolean).map(function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
+        return w.length ? text.split(new RegExp('(' + w.join('|') + ')', 'i')).map(function (p, i) { return i % 2 ? '<mark>' + esc(p) + '</mark>' : esc(p); }).join('') : esc(text);
+    }
+    function findNames(q) {
+        namesFor = q; names = []; namesState = 'loading'; enterWait = false;
+        clearTimeout(namesT);
+        namesT = setTimeout(function () {
+            fetch(location.pathname + '?find=' + encodeURIComponent(q), { credentials: 'same-origin', cache: 'no-store' }).then(function (x) { if (!x.ok) throw 0; return x.json(); })
+                .then(function (x) { return { s: '', n: x.names || [] }; }, function () { return { s: 'failed', n: [] }; })
+                .then(function (x) {
+                    if (namesFor !== q) return;      // something else was typed
+                    names = x.n; namesState = x.s;
+                    if (person || search.value.trim().toLowerCase() !== q) return;
+                    if (enterWait && names[0]) { goPerson(names[0]); return; }
+                    if (!sugg.hidden) renderSugg(q);
+                });
+        }, 220);
+    }
+    function houseOf(x) { return x.hh && houses.filter(function (h) { return h.id === x.hh; })[0]; }
+    function go(x) { if (x.mk) goBarangay(x); else goPerson(x); }
+
+    /* A person: opens their barangay, and their house if it is on the map */
+    function goPerson(x) {
+        var h = houseOf(x), k = key(x.t), b = bkey(x.b), base = bkeyBase(x.b), place = null, on = document.getElementById('hsOn');
+        clearTimeout(namesT); enterWait = false; sugg.hidden = true; clearFlash(); map.closePopup();
+        person = x; search.value = x.name;
+        show = 'all'; document.getElementById('mpgShow').value = 'all';
+        if (h && on) on.checked = true;
+        unselect(); applyFilter();
+        if (b) place = allBgy.filter(function (a) { return a.mk === k && bkey(a.name) === b; })[0] || allBgy.filter(function (a) { return a.mk === k && bkeyBase(a.name) === base; })[0];
+        if (layers[k]) { pick(k, false, place && place.rec && place.rec.onMap ? place.rec.name : undefined); layers[k].layer.closeTooltip(); }
+        if (h) { map.setView([h.lat, h.lng], 18, { animate: false }); popupAt([h.lat, h.lng], housePopup(h, x.name), -32); return; }
+        var bounds = place ? place.bounds : layers[k] ? layers[k].layer.getBounds() : null;
+        if (bounds) map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15, animate: false });
+        else map.fitBounds(all.getBounds(), { padding: [16, 16], animate: false });
+        popupAt(bounds ? bounds.getCenter() : map.getCenter(), '<div class="hs-pop bare"><div><b>' + esc(x.name) + '</b><span>' + esc([x.b, x.t].filter(Boolean).join(', ') || 'No address') + '</span>' +
+            (!bounds ? '<span>This address is not on the map.</span>' : '') +
+            (hsShow && x.hh ? '<span>House not on the map yet.</span><a href="map_editor.php?household=' + x.hh + '">Add in Map Editor</a>' : '') + '</div></div>', 0);
+    }
+    function popupAt(ll, html, dy) { L.popup({ minWidth: 230, maxWidth: 230, offset: [0, dy] }).setLatLng(ll).setContent(html).openOn(map); }
+
+    // A photo that does not load: try the next one
+    sugg.addEventListener('error', function (e) {
+        var im = e.target; if (im.tagName !== 'IMG') return;
+        var x = names[+im.dataset.n], at = +im.dataset.at + 1;
+        if (x && x.pics[at]) { im.dataset.at = at; im.src = x.pics[at]; } else im.replaceWith(Object.assign(document.createElement('i'), { className: 'bi bi-person' }));
+    }, true);
     sugg.addEventListener('mousedown', function (e) { e.preventDefault(); });   // keep focus in the box
     sugg.addEventListener('click', function (e) {
         var b = e.target.closest('button[data-i]');
-        if (b) goBarangay(suggItems[+b.getAttribute('data-i')]);
+        if (b) go(suggItems[+b.getAttribute('data-i')]);
     });
     function moveAct(d) {
         var btns = sugg.querySelectorAll('button[data-i]');
@@ -641,26 +1044,25 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
     }
     document.addEventListener('click', function (e) { if (!e.target.closest('.mpg-search')) sugg.hidden = true; });
 
-    // Filters: search + All / With residents / No residents
+    // Filters: search + Show
     var search = document.getElementById('mpgSearch'), show = 'all';
     function applyFilter() {
-        var q = search.value.trim().toLowerCase();
-        list.querySelectorAll('.mpg-item').forEach(function (b) {
-            var has = b.getAttribute('data-has') === '1', aid = b.getAttribute('data-aid') === '1';
-            var ok = (!q || b.getAttribute('data-name').indexOf(q) !== -1 || (townBgyNames[b.getAttribute('data-k')] || '').indexOf(q) !== -1) &&
-                     (show === 'all' || (show === 'with' ? has : show === 'aid' ? aid : !has));
-            b.hidden = !ok;
-            var mk = b.getAttribute('data-k'), it = layers[mk];
-            if (it) it.layer.setStyle(ok ? styleFor(it.info, mk === selected)
-                                         : { opacity: .15, fillOpacity: .02 });
-            (bgyLayers[mk] || []).forEach(function (x) {
-                x.hidden = !ok;
-                x.layer.setStyle(ok ? bStyle(x.rec, x.picked, x.id) : { opacity: 0, fillOpacity: 0 });
+        var q = placeText();
+        rows.forEach(function (x) {
+            var it = layers[x.k];
+            var ok = (!q || x.name.toLowerCase().indexOf(q) !== -1 || (townBgyNames[x.k] || '').indexOf(q) !== -1) &&
+                     (show === 'all' || (show === 'with' ? x.r > 0 : show === 'aid' ? x.a > 0 : !x.r));
+            shownTown[x.k] = ok;
+            it.layer.setStyle(ok ? styleFor(it.info, x.k === selected) : { opacity: .15, fillOpacity: .02 });
+            (bgyLayers[x.k] || []).forEach(function (b) {
+                b.hidden = !ok;
+                b.layer.setStyle(ok ? bStyle(b.rec, b.picked, b.id) : { opacity: 0, fillOpacity: 0 });
             });
         });
+        drawGraph(); drawHouses();
     }
-    search.addEventListener('input', function () { applyFilter(); renderSugg(search.value.trim().toLowerCase()); });
-    search.addEventListener('focus', function () { if (search.value.trim().length >= 2) renderSugg(search.value.trim().toLowerCase()); });
+    search.addEventListener('input', function () { if (person) { person = null; map.closePopup(); } unselect(); applyFilter(); renderSugg(search.value.trim().toLowerCase()); });
+    search.addEventListener('focus', function () { if (!person && search.value.trim().length >= 2) renderSugg(search.value.trim().toLowerCase()); });
     search.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowDown') { e.preventDefault(); moveAct(1); return; }
         if (e.key === 'ArrowUp')   { e.preventDefault(); moveAct(-1); return; }
@@ -669,29 +1071,82 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
         e.preventDefault();
         var q = search.value.trim().toLowerCase();
         // Arrow-picked barangay first; then a town whose own name matches; then the first barangay
-        if (!sugg.hidden && suggAct >= 0 && suggItems[suggAct]) { goBarangay(suggItems[suggAct]); return; }
-        var town = [].filter.call(list.querySelectorAll('.mpg-item:not([hidden])'), function (b) { return b.getAttribute('data-name').indexOf(q) !== -1; })[0];
-        if (town) { sugg.hidden = true; pick(town.getAttribute('data-k'), true); return; }
-        if (suggItems[0]) goBarangay(suggItems[0]);
+        if (!sugg.hidden && suggAct >= 0 && suggItems[suggAct]) { go(suggItems[suggAct]); return; }
+        if (person) return;
+        var town = q && rows.filter(function (x) { return shownTown[x.k] && x.name.toLowerCase().indexOf(q) !== -1; })[0];
+        if (town) { sugg.hidden = true; clearFlash(); pick(town.k, true); return; }
+        if (suggItems[0]) go(suggItems[0]); else if (namesState === 'loading') enterWait = true;
     });
-    document.getElementById('mpgShow').addEventListener('click', function (e) {
-        var b = e.target.closest('button'); if (!b) return;
-        show = b.getAttribute('data-show');
-        this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.getElementById('mpgShow').addEventListener('change', function () {
+        show = this.value;
+        unselect();
+        if (tab === 'bgy') tab = 'towns';      // the result of this filter is a list of towns
         applyFilter();
     });
     document.getElementById('mpgReset').addEventListener('click', function () {
-        search.value = ''; show = 'all';
+        search.value = ''; person = null; namesFor = ''; show = 'all'; tab = 'towns'; map.closePopup();
+        document.getElementById('mpgShow').value = 'all';
         sugg.hidden = true;
-        if (flash) { map.removeLayer(flash); flash = null; }
-        document.querySelectorAll('#mpgShow button').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-show') === 'all'); });
-        if (selected && layers[selected]) { layers[selected].layer.closeTooltip(); }
-        selected = null;
-        list.querySelectorAll('.mpg-item').forEach(function (b) { b.classList.remove('on'); });
-        info.innerHTML = '<div class="t">Municipality</div><h3>Eastern Samar</h3><div class="empty">Click an area on the map or a name below to see its residents and barangays.</div>';
-        applyFilter();
-        map.flyToBounds(all.getBounds(), { padding: [16, 16], duration: .5 });
+        showAll();
     });
+    renderInfo(); drawGraph();
+
+    /* ── Houses placed in the Map Editor (encoder and admin). They follow the search and the Show filter ── */
+    var houses = [], hsGroup = L.markerClusterGroup ? L.markerClusterGroup({ maxClusterRadius: 44, showCoverageOnHover: false, disableClusteringAtZoom: 18,
+        iconCreateFunction: function (c) { return L.divIcon({ className: '', html: '<div class="hs-group">' + c.getChildCount() + '</div>', iconSize: [36, 36] }); } }) : L.layerGroup();
+    function housePopup(h, who) {      // who = the person searched, when it is not the head
+        return '<div class="hs-pop' + (h.photo ? '' : ' bare') + '">' + (h.photo ? '<img src="map_editor.php?photo=' + h.id + '&v=' + h.photo + '" alt="Photo of the house">' : '') +
+            '<div><b>' + esc(who || h.name) + '</b>' + (who && who !== h.name ? '<span>Head: ' + esc(h.name) + '</span>' : '') + '<span>' + esc([h.b, h.t].filter(Boolean).join(', ')) + '</span><span>' + plural(h.n, 'member') + ' · Household no. ' + h.id + '</span>' +
+            '<button type="button" class="hs-zoom" data-house="' + h.id + '" data-who="' + esc(who || '') + '">' + zoomLabel() + '</button>' +
+            '<a href="map_editor.php?household=' + h.id + '">Edit in Map Editor</a></div></div>';
+    }
+    // Button in the house box: closer to the house, then back to its barangay
+    var HOUSE_ZOOM = 18;
+    function zoomLabel() { return map.getZoom() >= HOUSE_ZOOM ? '<i class="bi bi-zoom-out"></i>Show barangay' : '<i class="bi bi-zoom-in"></i>Zoom to house'; }
+    function zoomHouse(h, who) {
+        var k = key(h.t), b = bkey(h.b), base = bkeyBase(h.b), at = [h.lat, h.lng];
+        map.closePopup();
+        if (map.getZoom() < HOUSE_ZOOM) map.setView(at, HOUSE_ZOOM, { animate: false });
+        else {
+            var here = allBgy.filter(function (a) { return a.mk === k; }), place = b && (here.filter(function (a) { return bkey(a.name) === b; })[0] || here.filter(function (a) { return bkeyBase(a.name) === base; })[0]);
+            var bounds = place ? place.bounds : layers[k] ? layers[k].layer.getBounds() : null;
+            if (bounds) map.fitBounds(L.latLngBounds(bounds.getSouthWest(), bounds.getNorthEast()).extend(at), { padding: [60, 60], maxZoom: 15, animate: false });      // the pin stays in view
+            else map.setView(at, 14, { animate: false });
+        }
+        popupAt(at, housePopup(h, who), -32);
+    }
+    map.on('popupopen', function (e) {
+        var b = e.popup.getElement().querySelector('.hs-zoom'); if (!b) return;
+        b.innerHTML = zoomLabel();
+        b.onclick = function () { var h = houses.filter(function (x) { return x.id === +b.dataset.house; })[0]; if (h) zoomHouse(h, b.dataset.who); };
+    });
+    map.on('zoomend', function () { map.getContainer().classList.toggle('close-up', map.getZoom() >= 16.5); var b = document.querySelector('#mpgMap .hs-zoom'); if (b) b.innerHTML = zoomLabel(); });
+    function drawHouses() {
+        if (!houses) return;
+        hsGroup.clearLayers();
+        var n = 0, byTown = {}, on = document.getElementById('hsOn');
+        rows.forEach(function (x) { byTown[x.k] = shownTown[x.k] ? { only: foundIn(x) } : null; });
+        houses.forEach(function (h) {
+            var k = key(h.t), t = byTown[k], filtered = show !== 'all' || placeText();
+            if (filtered && (!t || (t.only && t.only.map(bkey).indexOf(bkey(h.b)) === -1))) return;
+            n++;
+            if (on && !on.checked) return;
+            if (!h.marker) {
+                h.marker = L.marker([h.lat, h.lng], { icon: L.divIcon({ className: '', html: '<div class="hs-pin' + (h.photo ? ' photo' : '') + '"><i class="bi bi-house-door-fill"></i></div>', iconSize: [28, 28], iconAnchor: [14, 34], popupAnchor: [0, -32] }), title: h.name })
+                    .bindPopup(function () { return housePopup(h); }, { minWidth: 230, maxWidth: 230 });
+            }
+            hsGroup.addLayer(h.marker);
+        });
+        var c = document.getElementById('hsN'); if (c) c.textContent = fmt(n);
+    }
+    var hsShow = document.getElementById('hsShow');
+    if (hsShow) {
+        hsGroup.addTo(map);
+        document.getElementById('hsOn').addEventListener('change', drawHouses);
+        fetch(location.pathname + '?houses=1', { credentials: 'same-origin', cache: 'no-store' }).then(function (x) { return x.json(); }).then(function (x) {
+            houses = x.houses || []; hsShow.hidden = !houses.length; drawHouses();
+        }).catch(function () {});
+    }
 
     // Assisted residents whose barangay name isn't on the map: their town still shows the yellow share
     var sb = strayBarangays();
@@ -703,6 +1158,7 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
 
     // The page scroll container can change size after load
     window.addEventListener('resize', function () { map.invalidateSize(); });
+    if (window.ResizeObserver) new ResizeObserver(function () { map.invalidateSize(); }).observe(document.getElementById('mpgMap'));
     setTimeout(function () { map.invalidateSize(); }, 200);
 })();
 </script>

@@ -290,8 +290,6 @@ function tool_person_info(PDO $db, array $in): array {
 
     $md  = '**' . info_name($p) . "**\n\n**PERSONAL INFO**\n";
     $md .= md_table(['Field', 'Details'], [
-        ['Person ID',              $p['id']],
-        ['Household ID',           $p['household_id'] ?? ''],
         ['Relationship',           $p['relationship'] ?? ''],
         ['Voting Status',          $label($voter[$p['id']] ?? null)],
         ['Birthday',               info_date($p['birthday'] ?? null)],

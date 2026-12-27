@@ -21,7 +21,18 @@ foreach (apk_pics($m->fetchAll(), ['barangay' => $h['barangay'] ?? '', 'city_mun
 $s = $db->prepare("SELECT COUNT(*), COALESCE(SUM(rb.amount),0) FROM received_benefits rb JOIN persons p ON p.id = rb.person_id WHERE p.household_id = ?");
 $s->execute([$id]);
 [$given, $sum] = $s->fetch(PDO::FETCH_NUM);
+// House on the map? (encoder and admin; no table yet = no houses)
+$loc = null;
+if (in_array($_SESSION['role'] ?? '', ['encoder', 'admin'], true)) {
+    $loc = ['on' => false, 'photo' => 0];
+    try {
+        $q = $db->prepare("SELECT photo, UNIX_TIMESTAMP(updated_at) AS ver FROM household_map WHERE household_id = ?");
+        $q->execute([$id]);
+        if ($r = $q->fetch()) $loc = ['on' => true, 'photo' => (string)$r['photo'] !== '' ? (int)$r['ver'] : 0];
+    } catch (Throwable $e) {}
+}
 apk_json(['ok' => true, 'household' => [
+    'loc' => $loc,
     'id' => (int)$h['id'], 'head' => $head, 'hasHead' => $head !== '',
     'address' => implode(', ', array_filter([$purok, $h['barangay'] ?? '', $h['city_municipality'] ?? '', $h['province'] ?? ''])),
     'province' => $h['province'] ?? '', 'town' => $h['city_municipality'] ?? '', 'brgy' => $h['barangay'] ?? '',

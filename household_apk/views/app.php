@@ -35,7 +35,7 @@ defined('APK_ROOT') || exit;   // part of household_apk/index.php — not opened
 <nav class="nav" id="nav">
     <a href="#home" data-tab="home"><i class="bi bi-house-door"></i>Home</a>
     <a href="#residents" data-tab="residents"><i class="bi bi-people"></i>Residents</a>
-    <a href="/household_scanner/index.php" class="scan" data-tab="scan"><i class="bi bi-qr-code-scan"></i>Scan</a>
+    <a href="/household_scanner/index.php" class="scan" data-tab="scan"><i class="bi bi-qr-code-scan"></i></a>
     <a href="#households" data-tab="households"><i class="bi bi-houses"></i>Households</a>
     <a href="#assistance" data-tab="assistance"><i class="bi bi-gift"></i>Assistance</a>
 </nav>
@@ -95,7 +95,7 @@ defined('APK_ROOT') || exit;   // part of household_apk/index.php — not opened
 </div>
 
 <div class="toast" id="toast" role="status"><i class="bi"></i><span></span></div>
-<script>window.APK = <?= json_encode(['canEdit' => $canEdit, 'hasVoters' => defined('VOTER_DB_DSN'), 'userName' => $userName, 'home' => APK_HOME], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
+<script>window.APK = <?= json_encode(['canEdit' => $canEdit, 'hasVoters' => defined('VOTER_DB_DSN'), 'userName' => $userName, 'home' => APK_HOME, 'mapKey' => $canEdit ? (string)($_SESSION['map_token'] ?? '') : ''], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
 <script src="<?= $asset('assets/app.js') ?>"></script>
 </body>
 </html>

@@ -134,8 +134,6 @@ $ageGroups   = ['0-17' => 0, '18-34' => 0, '35-59' => 0, '60+' => 0];
 // Household charts
 $hhSize     = [];          // household_id => member count
 $hhPerBrgy  = [];          // barangay => household count
-$hhPerPurok = [];          // purok    => household count
-$relDist    = [];          // relationship (excl. head) => count
 
 $reportRows = $assistData = $deceasedData = [];
 
@@ -164,19 +162,10 @@ foreach ($rows as $r) {
     if (!isset($hhSet[$hid])) {
         $hhSet[$hid] = true;
         $hb = strtoupper($clean($r['hh_barangay'] ?? '') ?: $clean($r['p_barangay'] ?? ''));
-        $hp = strtoupper($clean($r['purok'] ?? ''));
         $hb = $hb !== '' ? $hb : 'UNSPECIFIED';
-        $hp = $hp !== '' ? $hp : 'NO PUROK';
         $hhPerBrgy[$hb]  = ($hhPerBrgy[$hb]  ?? 0) + 1;
-        $hhPerPurok[$hp] = ($hhPerPurok[$hp] ?? 0) + 1;
     }
     $hhSize[$hid] = ($hhSize[$hid] ?? 0) + 1;
-
-    $relU = strtoupper($clean($r['relationship'] ?? ''));
-    if ($relU !== 'HOUSEHOLD HEAD') {
-        $relU = $relU !== '' ? $relU : 'UNSPECIFIED';
-        $relDist[$relU] = ($relDist[$relU] ?? 0) + 1;
-    }
 
     // occupation (free text → normalized so "farmer" / "FARMER " group together)
     $occ = strtoupper($clean($r['occupation'] ?? ''));
@@ -267,26 +256,6 @@ foreach (array_slice($hhPerBrgy, 0, 10, true) as $k => $v) {
     $hhBrgyTop[ucwords(strtolower($k))] = $v;
 }
 
-// 3. Households per purok (top 12 by count, then natural order P1, P2, P10…)
-arsort($hhPerPurok);
-$hhPurokTop = array_slice($hhPerPurok, 0, 12, true);
-uksort($hhPurokTop, 'strnatcasecmp');
-$hhPurokLabels = [];
-foreach ($hhPurokTop as $k => $v) {
-    $hhPurokLabels[ucwords(strtolower($k))] = $v;
-}
-
-// 4. Relationship to household head (top 5 + Others)
-arsort($relDist);
-$relTop = [];
-foreach (array_slice($relDist, 0, 5, true) as $k => $v) {
-    $relTop[ucwords(strtolower($k))] = $v;
-}
-$relOthers = array_sum($relDist) - array_sum($relTop);
-if ($relOthers > 0) $relTop['Others'] = $relOthers;
-$relTotal = array_sum($relTop);
-$relColors = ['#2e7de0', '#f4733a', '#12b886', '#f0a500', '#ee82b8', '#8b5cf6'];
-
 // JSON blobs (embedded in <script type="application/json"> — not parsed until used)
 $jf = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 $reportJson   = json_encode($reportRows,   $jf);   // consumed by includes/report_modal.php
@@ -302,6 +271,12 @@ if ($filterProgram)      $labelParts[] = $filterProgram;
 if ($filterSex)          $labelParts[] = $filterSex;
 if ($filterStatus)       $labelParts[] = $filterStatus;
 $reportTitle = $labelParts ? implode(' · ', $labelParts) : 'All Residents';
+
+// Share of all residents for the stat cards: "34%", "0%", or "<1%" when it is small but not zero
+$shareOf = function (int $n) use ($totalPersons): string {
+    $p = $totalPersons ? $n / $totalPersons * 100 : 0;
+    return ($p > 0 && $p < 1) ? '&lt;1%' : round($p) . '%';
+};
 
 ?>
 
@@ -323,7 +298,6 @@ $reportTitle = $labelParts ? implode(' · ', $labelParts) : 'All Residents';
 /* ===== Tokens ===== */
 :root {
     --ink:#1e1e1e; --muted:#6b6a66; --line:#dcdcde; --blue:#2631fd; --red:#f11616; --navy:#0c1a55; --panel:#f6f7f7;
-    --value-bg:#e8f0fe;   /* light blue behind stat numbers (use #eceef1 for gray) */
     --display:'Open Sans','Segoe UI',-apple-system,Arial,sans-serif;
     --font:'Open Sans','Segoe UI',-apple-system,Arial,sans-serif;
 }
@@ -332,35 +306,41 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
 /* Same 1180px wrap as the header, so the page lines up with the nav */
 .page-body { width:100%; max-width:1180px; margin:0 auto; padding:28px 24px 64px; }
 
-/* ── Stat cards (vertical, same layout as the Upload page cards) ── */
+/* ── Stat cards (solid color, large faded icon in the corner) ── */
 .stats-row { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:16px; margin-bottom:28px; }
 
-.stat-card { display:flex; flex-direction:column; align-items:flex-start; text-align:left; height:auto; background:#fff; border:1px solid var(--line); border-radius:0; box-shadow:none; padding:24px; transition:border-color .15s; min-width:0; }
+.stat-card { --card:var(--blue); --card-text:#fff; position:relative; overflow:hidden; min-width:0; padding:18px 20px; background:var(--card); color:var(--card-text); border:0; border-radius:0; box-shadow:none; transition:background .15s; }
+.stat-card.c-resident   { --card:#2631fd; --card-hover:#1a23c9; }
+.stat-card.c-household  { --card:#0f766e; --card-hover:#0b5a54; }
+.stat-card.c-assistance { --card:#ffc107; --card-hover:#e5ac00; --card-text:#1e1e1e; }   /* dark text: white is hard to read on yellow */
+.stat-card.c-deceased   { --card:#3b3b3b; --card-hover:#1e1e1e; }
 .stat-card.clickable-card { cursor:pointer; }
-.stat-card:hover { border-color:var(--blue); }
-.stat-card.clickable-card:active { background:var(--panel); }
+.stat-card.clickable-card:hover { background:var(--card-hover); }
 
-.stat-icon { width:auto; height:auto; display:block; border:0; margin-bottom:14px; font-size:2rem; line-height:1; color:var(--blue); }
-.stat-icon i { line-height:1; }
+.stat-icon { position:absolute; right:-6px; bottom:-10px; font-size:74px; line-height:1; color:var(--card-text); opacity:.2; pointer-events:none; transition:opacity .15s; }
+.stat-icon i { display:block; line-height:1; }
+.stat-card.clickable-card:hover .stat-icon { opacity:.32; }
 
-.stat-card > div:last-child { padding:0; min-width:0; width:100%; }
-.stat-label { font-size:.75rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.stat-value { display:inline-block; background:var(--value-bg); padding:3px 12px; border-radius:2px; font-size:1.15rem; font-weight:600; line-height:1.3; color:var(--ink); font-variant-numeric:tabular-nums; }
-.stat-sub { font-size:.85rem; color:var(--muted); margin-top:6px; line-height:1.4; }
+.stat-card > div:last-child { position:relative; min-width:0; }
+.stat-label { font-size:.88rem; font-weight:600; line-height:1.3; color:var(--card-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stat-value { margin:10px 0 4px; font-size:2rem; font-weight:700; line-height:1.15; color:var(--card-text); font-variant-numeric:tabular-nums; }
+.stat-sub { font-size:.85rem; line-height:1.4; color:var(--card-text); }
 
 /* ── Charts ── */
 .charts-row { display:grid; grid-template-columns:220px minmax(0,1fr) minmax(0,1fr); gap:14px; margin-bottom:14px; }
-.chart-card { background:#fff; border:1px solid var(--line); border-radius:0; padding:16px 18px; min-width:0; transition:border-color .15s; }
+.chart-card { background:#fff; border:1px solid var(--line); border-radius:0; padding:18px 20px; min-width:0; transition:border-color .15s; }
 .chart-card:hover { border-color:var(--blue); }
 .chart-card canvas { max-width:100%; }
-.chart-card-title { font-size:.85rem; font-weight:600; color:var(--ink); text-transform:uppercase; letter-spacing:.03em; margin-bottom:12px; display:flex; align-items:center; gap:6px; }
-.chart-card-title i { color:var(--blue); }
+.chart-card-title { font-size:.95rem; font-weight:600; line-height:1.3; color:var(--ink); margin-bottom:12px; }
 
 .charts-row-2 { display:flex; flex-wrap:wrap; gap:14px; margin-bottom:14px; }
 .charts-row-2 .chart-card { max-width:100%; }
 
-/* Household charts: 2×2 grid */
-.charts-row-3 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px; margin-bottom:14px; }
+/* Household charts: 2 in a row (phone: 1). Charts fill the card height. */
+.charts-row-hh { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px; margin-bottom:14px; }
+.charts-row-hh .chart-card { display:flex; flex-direction:column; }
+.charts-row-hh .chart-box { position:relative; flex:1 1 auto; }
+.charts-row-hh .chart-box canvas { position:absolute; inset:0; }
 
 /* ── Badges ── */
 .prog-badge { display:inline-block; background:#fcffd7; color:#524d0d; border:1px solid #c0c025; border-radius:2px; font-size:.78rem; padding:2px 8px; margin:1px 2px; white-space:nowrap; }
@@ -408,9 +388,6 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
 }
 
 /* ===== Responsive ===== */
-@media (max-width:1100px) {
-    .stats-row { grid-template-columns:repeat(3, minmax(0,1fr)); }
-}
 @media (max-width:991px) {
     .stats-row { grid-template-columns:repeat(2, minmax(0,1fr)); }
     .charts-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
@@ -418,15 +395,14 @@ body { font-family:var(--font); font-size:.92rem; line-height:1.6; color:var(--i
 @media (max-width:767px) {
     .page-body { padding:20px 16px 48px; }
     .charts-row { grid-template-columns:minmax(0,1fr); }
-    .charts-row-3 { grid-template-columns:minmax(0,1fr); }
+    .charts-row-hh { grid-template-columns:minmax(0,1fr); }
     .charts-row-2 .chart-card { width:100% !important; }
 }
 @media (max-width:575px) {
     .page-body { padding:16px 12px 40px; }
     .stats-row { grid-template-columns:1fr; gap:10px; margin-bottom:20px; }
-    .stat-card { padding:18px; }
-    .stat-icon { font-size:1.6rem; margin-bottom:10px; }
-    .stat-label { font-size:.72rem; }
+    .stat-card { padding:16px 18px; }
+    .stat-value { margin-top:6px; font-size:1.8rem; }
     .chart-card { padding:14px; }
 }
 </style>
@@ -466,7 +442,7 @@ document.addEventListener("DOMContentLoaded", function () {
 <div class="page-body">
 
     <div class="stats-row">
-        <div class="stat-card clickable-card" onclick="window.location.href='residents.php'">
+        <div class="stat-card c-resident clickable-card" onclick="window.location.href='residents.php'">
             <div class="stat-icon"><i class="bi bi-people"></i></div>
             <div>
                 <div class="stat-label">Total Resident</div>
@@ -474,7 +450,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 <div class="stat-sub">persons registered</div>
             </div>
         </div>
-        <div class="stat-card clickable-card" onclick="window.location.href='households.php'">
+        <div class="stat-card c-household clickable-card" onclick="window.location.href='households.php'">
             <div class="stat-icon"><i class="bi bi-house-door"></i></div>
             <div>
                 <div class="stat-label">Total Household</div>
@@ -482,20 +458,20 @@ document.addEventListener("DOMContentLoaded", function () {
                 <div class="stat-sub">family units</div>
             </div>
         </div>
-        <div class="stat-card clickable-card" data-bs-toggle="modal" data-bs-target="#assistanceModal">
+        <div class="stat-card c-assistance clickable-card" data-bs-toggle="modal" data-bs-target="#assistanceModal">
             <div class="stat-icon"><i class="bi bi-box-seam"></i></div>
             <div>
                 <div class="stat-label">Received Assistance</div>
                 <div class="stat-value"><?= number_format($totalBeneficiaries) ?></div>
-                <div class="stat-sub">with programs</div>
+                <div class="stat-sub"><?= $shareOf($totalBeneficiaries) ?> of residents</div>
             </div>
         </div>
-        <div class="stat-card clickable-card" data-bs-toggle="modal" data-bs-target="#deceasedModal">
+        <div class="stat-card c-deceased clickable-card" data-bs-toggle="modal" data-bs-target="#deceasedModal">
             <div class="stat-icon"><i class="bi bi-person-x"></i></div>
             <div>
                 <div class="stat-label">Deceased</div>
                 <div class="stat-value"><?= number_format($totalDeceased) ?></div>
-                <div class="stat-sub"><?= $totalPersons ? round($totalDeceased / $totalPersons * 100) : 0 ?>% of total</div>
+                <div class="stat-sub"><?= $shareOf($totalDeceased) ?> of residents</div>
             </div>
         </div>
     </div>
@@ -603,7 +579,7 @@ document.addEventListener("DOMContentLoaded", function () {
     <!-- ── CHARTS ROW ─────────────────────────────────────────────────── -->
     <div class="charts-row">
         <div class="chart-card">
-            <div class="chart-card-title"><i class="bi bi-pie-chart-fill"></i> Gender</div>
+            <div class="chart-card-title">Gender</div>
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <span class="legend-chip"><span class="legend-dot" style="background:#0284c7;"></span>Male <strong class="ms-1"><?= number_format($totalMale) ?></strong></span>
                 <span class="legend-chip"><span class="legend-dot" style="background:#db2777;"></span>Female <strong class="ms-1"><?= number_format($totalFemale) ?></strong></span>
@@ -611,7 +587,7 @@ document.addEventListener("DOMContentLoaded", function () {
             <div style="position:relative;height:160px;"><canvas id="sexChart"></canvas></div>
         </div>
         <div class="chart-card">
-            <div class="chart-card-title"><i class="bi bi-bar-chart-fill"></i> Assistance Received</div>
+            <div class="chart-card-title">Assistance Received</div>
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <?php
                 $chartColors = ['#52b788','#4a90d9','#f4a261','#e76f51','#a78bfa','#f59e0b','#06b6d4','#ec4899','#84cc16','#8b5cf6'];
@@ -628,7 +604,7 @@ document.addEventListener("DOMContentLoaded", function () {
             <div style="position:relative;height:<?= max(160,count($programDist)*36+20) ?>px;"><canvas id="progChart"></canvas></div>
         </div>
         <div class="chart-card">
-            <div class="chart-card-title"><i class="bi bi-person-lines-fill"></i> Age Groups</div>
+            <div class="chart-card-title">Age Groups</div>
             <div style="position:relative;height:160px;"><canvas id="ageChart"></canvas></div>
         </div>
     </div>
@@ -636,7 +612,7 @@ document.addEventListener("DOMContentLoaded", function () {
     <!-- ── VOTING STATUS ROW ──────────────────────────────────────────── -->
     <div class="charts-row-2">
         <div class="chart-card" style="width:340px;">
-            <div class="chart-card-title"><i class="bi bi-patch-check-fill"></i> Voting Status</div>
+            <div class="chart-card-title">Voting Status</div>
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <span class="legend-chip"><span class="legend-dot" style="background:#15803d;"></span>SPG <strong class="ms-1"><?= number_format($totalSpg) ?></strong></span>
                 <span class="legend-chip"><span class="legend-dot" style="background:#b91c1c;"></span>MFA <strong class="ms-1"><?= number_format($totalMfa) ?></strong></span>
@@ -646,7 +622,7 @@ document.addEventListener("DOMContentLoaded", function () {
             <div style="position:relative;height:160px;"><canvas id="votingStatusChart"></canvas></div>
         </div>
         <div class="chart-card" style="flex:1;min-width:300px;">
-            <div class="chart-card-title"><i class="bi bi-briefcase-fill"></i> Top Occupations</div>
+            <div class="chart-card-title">Top Occupations</div>
             <div class="text-muted mb-2" style="font-size:.75rem;">
                 No occupation recorded: <strong><?= number_format($totalNoOccupation) ?></strong>
                 <?php if ($occupationOtherCount > 0): ?>
@@ -657,37 +633,18 @@ document.addEventListener("DOMContentLoaded", function () {
         </div>
     </div>
 
-    <!-- ── HOUSEHOLD CHARTS (2×2) ─────────────────────────────────────── -->
-    <div class="charts-row-3">
+    <!-- ── HOUSEHOLD CHARTS ──────────────────────────────────────────── -->
+    <div class="charts-row-hh">
         <div class="chart-card">
-            <div class="chart-card-title"><i class="bi bi-house-door-fill"></i> Household Size Distribution</div>
-            <div style="position:relative;height:220px;"><canvas id="hhSizeChart"></canvas></div>
+            <div class="chart-card-title">Household Size Distribution</div>
+            <div class="chart-box" style="min-height:220px;"><canvas id="hhSizeChart"></canvas></div>
         </div>
         <div class="chart-card">
-            <div class="chart-card-title"><i class="bi bi-geo-alt-fill"></i> Households per Barangay</div>
+            <div class="chart-card-title">Households per Barangay</div>
             <?php if (count($hhPerBrgy) > 10): ?>
                 <div class="text-muted mb-2" style="font-size:.75rem;">Top 10 of <strong><?= number_format(count($hhPerBrgy)) ?></strong> barangays</div>
             <?php endif; ?>
-            <div style="position:relative;height:<?= max(220, count($hhBrgyTop) * 30 + 30) ?>px;"><canvas id="hhBrgyChart"></canvas></div>
-        </div>
-        <div class="chart-card">
-            <div class="chart-card-title"><i class="bi bi-signpost-split-fill"></i> Households per Purok</div>
-            <?php if (count($hhPerPurok) > 12): ?>
-                <div class="text-muted mb-2" style="font-size:.75rem;">Top 12 of <strong><?= number_format(count($hhPerPurok)) ?></strong> puroks</div>
-            <?php endif; ?>
-            <div style="position:relative;height:220px;"><canvas id="hhPurokChart"></canvas></div>
-        </div>
-        <div class="chart-card">
-            <div class="chart-card-title"><i class="bi bi-diagram-3-fill"></i> Relationship to Household Head</div>
-            <div class="d-flex flex-wrap gap-2 mb-2">
-                <?php $ri = 0; foreach ($relTop as $rl => $rc): $rcol = $relColors[$ri % count($relColors)]; $ri++; ?>
-                    <span class="legend-chip">
-                        <span class="legend-dot" style="background:<?= $rcol ?>;"></span>
-                        <?= htmlspecialchars($rl) ?> <strong class="ms-1"><?= $relTotal ? round($rc / $relTotal * 100) : 0 ?>%</strong>
-                    </span>
-                <?php endforeach; ?>
-            </div>
-            <div style="position:relative;height:200px;"><canvas id="relChart"></canvas></div>
+            <div class="chart-box" style="min-height:<?= max(220, count($hhBrgyTop) * 30 + 30) ?>px;"><canvas id="hhBrgyChart"></canvas></div>
         </div>
     </div>
 
@@ -973,10 +930,6 @@ $hsLabels = json_encode(array_keys($hhSizeBuckets), $jf);
 $hsValues = json_encode(array_values($hhSizeBuckets));
 $hbLabels = json_encode(array_keys($hhBrgyTop), $jf);
 $hbValues = json_encode(array_values($hhBrgyTop));
-$hpLabels = json_encode(array_keys($hhPurokLabels), $jf);
-$hpValues = json_encode(array_values($hhPurokLabels));
-$rlLabels = json_encode(array_keys($relTop), $jf);
-$rlValues = json_encode(array_values($relTop));
 ?>
 const hhBarScales = (horizontal) => ({
     [horizontal ? 'x' : 'y']: { beginAtZero:true, grid:{color:'rgba(0,0,0,.05)'}, ticks:{font:{size:10},color:'#888', precision:0} },
@@ -996,31 +949,6 @@ new Chart(document.getElementById('hhBrgyChart'),{
     type:'bar',
     data:{ labels:<?= $hbLabels ?>, datasets:[{ label:'Households', data:<?= $hbValues ?>, backgroundColor:'#2e7de0', borderRadius:2, borderSkipped:false, maxBarThickness:22 }] },
     options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:hhBarScales(true) }
-});
-
-new Chart(document.getElementById('hhPurokChart'),{
-    type:'bar',
-    data:{ labels:<?= $hpLabels ?>, datasets:[{ label:'Households', data:<?= $hpValues ?>, backgroundColor:'#2e7de0', borderRadius:2, borderSkipped:false, maxBarThickness:32 }] },
-    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:hhBarScales(false) }
-});
-
-new Chart(document.getElementById('relChart'),{
-    type:'doughnut',
-    data:{
-        labels:<?= $rlLabels ?>,
-        datasets:[{
-            data:<?= $rlValues ?>,
-            backgroundColor:<?= json_encode(array_slice($relColors, 0, max(1, count($relTop)))) ?>,
-            borderWidth:2, borderColor:'#fff', hoverOffset:6
-        }]
-    },
-    options:{
-        responsive:true, maintainAspectRatio:false, cutout:'60%',
-        plugins:{
-            legend:{display:false},
-            tooltip:{ callbacks:{ label:function(ctx){ var t=<?= (int)$relTotal ?>, p=t?Math.round(ctx.raw/t*100):0; return ctx.label+': '+ctx.raw.toLocaleString()+' ('+p+'%)'; } } }
-        }
-    }
 });
 
 (function () {

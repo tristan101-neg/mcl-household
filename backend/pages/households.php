@@ -1,6 +1,26 @@
 <?php
 session_start();
 
+/* ── People with received assistance (JSON list of person ids), for the Assistance graph ──
+   Answered before header.php loads, so this request stays light. Encoder and admin only. */
+if (isset($_GET['assisted'])) {
+    $allowed = in_array($_SESSION['role'] ?? '', ['encoder', 'admin'], true);
+    session_write_close();
+    require_once __DIR__ . '/../../includes/config.php';
+    while (ob_get_level()) ob_end_clean();
+    header('Content-Type: application/json');
+    if (!$allowed) { http_response_code(403); exit('{"error":"Forbidden"}'); }
+    try {
+        $ids = getDB()->query('SELECT DISTINCT person_id FROM received_benefits WHERE person_id IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN);
+        echo json_encode(array_map('intval', $ids));
+    } catch (Throwable $e) {
+        error_log('Assisted list error: ' . $e->getMessage());
+        http_response_code(500);
+        echo '{"error":"Could not load"}';
+    }
+    exit;
+}
+
 require_once __DIR__ .  '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/config.php';
 
@@ -43,8 +63,6 @@ a { color:var(--blue); }
 .side.side-ov { grid-column:3; }
 .side-filter { grid-column:1 / -1; grid-row:1; }
 
-/* Wide screens: wrapper is ignored, so both asides remain separate grid columns */
-.side-stack { display:contents; }
 
 /* While the data loads: one loader icon in the center; list, profile and overview stay hidden */
 .page-loader { display:none; grid-column:1 / -1; min-height:45vh; align-items:center; justify-content:center; }
@@ -112,6 +130,39 @@ a { color:var(--blue); }
 .filter-row .s-btn.full { width:auto; height:42px; padding:0 22px; }
 .side p, .side-filter p { font-size:.85rem; margin-bottom:14px; }
 
+/* Profile + Overview side by side, line graph below both. The block stays in view while the list
+   scrolls (--stick is set by the script, so a tall block sticks at its bottom instead of being cut off). */
+.side-stack { grid-column:2 / -1; grid-row:2; display:grid; grid-template-columns:300px 200px; gap:20px 32px; align-items:start; position:sticky; top:var(--stick, 16px); }
+.side-stack > .side { position:static; grid-column:auto; grid-row:auto; max-height:none; overflow:visible; }
+.side-stack > .side.side-graph { grid-column:1 / -1; }
+.graph-card { border:1px solid var(--line); border-radius:2px; padding:12px 14px; background:#fff; }
+.graph-tabs { display:grid; grid-template-columns:repeat(auto-fit, minmax(66px, 1fr)); gap:6px; margin-bottom:12px; }
+.graph-tab { height:28px; padding:0 4px; border:1px solid var(--line); border-radius:2px; background:#fff; color:var(--ink); font:500 .75rem var(--font); white-space:nowrap; cursor:pointer; transition:border-color .15s, background .15s, color .15s; }
+.graph-tab:hover, .graph-tab:focus-visible { border-color:var(--blue); color:var(--blue); outline:none; }
+.graph-tab.active { background:var(--blue); border-color:var(--blue); color:#fff; }
+.graph-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 14px; margin-bottom:6px; }
+.side .graph-head h3 { margin:0; font-size:.92rem; }
+.graph-legend { display:flex; flex-wrap:wrap; gap:2px 12px; font-size:.75rem; color:var(--muted); }
+.graph-legend i { display:inline-block; width:14px; height:3px; margin-right:5px; vertical-align:middle; }
+.graph-legend i.dot { width:9px; height:9px; border-radius:50%; }
+.graph-legend b { color:var(--ink); }
+.graph-box { position:relative; height:170px; }
+.graph-box canvas { position:absolute; inset:0; }
+.graph-rows { padding:4px 0; max-height:258px; overflow-y:auto; scrollbar-width:thin; }
+.graph-rows[hidden] { display:none; }
+.graph-row { display:grid; grid-template-columns:74px minmax(0,1fr) minmax(40px,auto); gap:12px; align-items:center; height:32px; font-size:.82rem; }
+.graph-row span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.graph-row small { margin-left:5px; font-size:.72rem; color:var(--muted); }
+.graph-row .bar { height:12px; }
+.graph-row b { font-weight:600; text-align:right; font-variant-numeric:tabular-nums; }
+/* One row per member: the name column is as wide as the longest name, the bars share what is left */
+.graph-rows.people:not([hidden]) { display:grid; grid-template-columns:fit-content(58%) minmax(0,1fr) auto; gap:9px 12px; align-items:center; padding:6px 0; }
+.graph-rows.people .graph-row { display:contents; }
+.graph-rows.people .graph-row span { white-space:normal; overflow-wrap:anywhere; font-size:.76rem; line-height:1.35; }
+.graph-rows.people .graph-row b { min-width:20px; font-size:.82rem; }
+.graph-note { margin-top:4px; font-size:.72rem; color:var(--muted); }
+.graph-note:empty { display:none; }
+
 /* Selected resident: white card with the photo, name and address; the rows sit
    below it on the panel color, which follows the voting status. */
 #infoBox { background:#fff; border:0; border-radius:2px; padding:6px; }
@@ -147,7 +198,7 @@ a { color:var(--blue); }
 .meta td:first-child { color:var(--muted); white-space:nowrap; padding-right:14px; width:1%; }
 .meta td:last-child  { text-align:right; overflow-wrap:anywhere; }
 
-.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid var(--line); box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
+.info-photo { width:96px; height:96px; margin-bottom:14px; border:1px solid #3b3535; box-sizing:border-box; overflow:hidden; display:none; align-items:center; justify-content:center; background:#fff; }
 .info-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 
 #infoBox #infoName { margin:0; }
@@ -171,13 +222,17 @@ a { color:var(--blue); }
 .act-dots:hover:not(:disabled), .act-dots[aria-expanded="true"] { border-color:var(--blue); color:var(--blue); }   /* border only on hover or while the menu is open */
 .act-dots:disabled { opacity:.35; cursor:default; }
 /* Double border: two lines in the same color with a small gap between them */
-.act-list { position:absolute; top:calc(100% + 9px); right:0; z-index:20; min-width:182px; padding:5px; background:#fff; border:1px solid #3b3535; outline:1px solid #3b3535; outline-offset:-6px; border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
+/* Opens beside the three dots: right side, or left when there is no room (placeActions() sets the position) */
+.side:has(#actDots[aria-expanded="true"]) { z-index:5; }   /* above the Overview column */
+.act-list { position:fixed; top:0; left:0; z-index:20; min-width:182px; padding:5px; background:#fff; border:1px solid #3b3535; outline:1px solid #3b3535; outline-offset:-6px; border-radius:2px; box-shadow:0 8px 24px rgba(30,30,30,.15); }
 .act-list[hidden] { display:none; }
-/* Arrow pointing up at the three dots (like the navbar popups), same white and border as the menu */
-.act-list::before { content:""; position:absolute; top:-6px; right:11px; width:12px; height:12px; box-sizing:border-box; background:#fff; border:solid #3b3535; border-width:1px 0 0 1px; transform:rotate(45deg); clip-path:polygon(0 0, 100% 0, 0 100%); pointer-events:none; }
+/* Arrow pointing at the three dots, same white and border as the menu */
+.act-list::before { content:""; position:absolute; top:calc(var(--arrow-y, 18px) - 7px); left:-6px; width:12px; height:12px; box-sizing:border-box; background:#fff; border:solid #3b3535; border-width:1px 0 0 1px; transform:rotate(-45deg); clip-path:polygon(0 0, 100% 0, 0 100%); pointer-events:none; }
+.act-list.on-left::before { left:auto; right:-6px; transform:rotate(135deg); }
 .act-item { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border:0; border-bottom:1px solid var(--line); background:#fff; color:var(--ink); font:500 .85rem var(--font); text-align:left; white-space:nowrap; cursor:pointer; transition:background .12s; }
 .act-item:last-child { border-bottom:0; }
 .act-item:hover, .act-item:focus-visible { background:#f6f7ff; outline:none; }
+.act-item.active { background:#f6f7ff; box-shadow:inset 0 0 0 1px var(--blue); }   /* blue border on the picked action */
 .act-item i { font-size:1.05rem; line-height:1; flex:none; }
 .act-item.viewBtn i            { color:var(--blue); }
 .act-item.addMemberBtn i       { color:#198754; }
@@ -211,6 +266,7 @@ a { color:var(--blue); }
 /* Narrower side column (still sticky) */
 @media (max-width:1100px) {
     .cols { grid-template-columns:minmax(0,1fr) 290px 180px; gap:28px 20px; }
+    .side-stack { grid-template-columns:290px 180px; column-gap:20px; }
 }
 /* Tablet: list on the left, info + overview stacked and sticky on the right */
 @media (max-width:991px) {
@@ -220,16 +276,21 @@ a { color:var(--blue); }
     .side-stack {
         display:flex; flex-direction:column; gap:20px;
         grid-column:2; grid-row:2; align-self:start;
-        position:sticky; top:16px;
-        max-height:calc(100vh - 32px); overflow-y:auto; scrollbar-width:none;
     }
-    .side-stack::-webkit-scrollbar { display:none; }
     .side-stack > .side { position:static; flex:none; align-self:stretch; width:100%; max-height:none; overflow:visible; }
     .filter-row { grid-template-columns:1fr 1fr; }
 
     /* Slightly more compact so both fit on screen */
     #infoBox .info-photo { width:72px; height:72px; margin-bottom:10px; }
     .side-stack .meta td { padding:6px 0; }
+
+    /* Narrow graph: the full name sits above its bar */
+    .graph-rows.people:not([hidden]) { grid-template-columns:minmax(0,1fr) auto; gap:3px 12px; max-height:380px; }
+    .graph-rows.people .graph-row span { grid-column:1 / -1; }
+    .graph-rows.people .graph-row:not(:first-child) span { margin-top:7px; }
+}
+@media (min-width:768px) and (max-width:991px) {
+    .graph-tabs:has(:nth-child(4)) { grid-template-columns:repeat(2, 1fr); }   /* narrow column: 2 rows of 2 */
 }
 /* Mobile: filter, profile, overview, then the list (not sticky) */
 @media (max-width:767px) {
@@ -311,6 +372,25 @@ a { color:var(--blue); }
             <tr><td><i class="bi bi-question-circle-fill text-warning me-1"></i>Undecided</td><td id="statUndecided">…</td></tr>
             <tr><td>Other</td><td id="statOther">…</td></tr>
         </tbody></table>
+      </div>
+    </aside>
+
+    <!-- ===== Graphs (one at a time, chosen with the tabs). Age, Voting, Assistance: the selected household. Occupation: the listed heads ===== -->
+    <aside class="side side-graph">
+      <div class="graph-card">
+        <div class="graph-tabs" id="graphTabs" role="group" aria-label="Choose a graph">
+            <button type="button" class="graph-tab active" data-graph="age" aria-pressed="true">Age</button>
+            <button type="button" class="graph-tab" data-graph="voting" aria-pressed="false">Voting</button>
+            <button type="button" class="graph-tab" data-graph="occupation" aria-pressed="false">Occupation</button>
+            <?php if ($canEdit): ?><button type="button" class="graph-tab" data-graph="assistance" aria-pressed="false">Assistance</button><?php endif; ?>
+        </div>
+        <div class="graph-head">
+            <h3 id="graphTitle"></h3>
+            <div class="graph-legend" id="graphLegend"></div>
+        </div>
+        <div class="graph-box"><canvas id="headGraph" role="img"></canvas></div>
+        <div class="graph-rows" id="graphRows" hidden></div>
+        <div class="graph-note" id="graphNote"></div>
       </div>
     </aside>
 
@@ -418,6 +498,7 @@ a { color:var(--blue); }
 <script src="https://cdn.datatables.net/2.0.7/js/dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/2.0.7/js/dataTables.bootstrap5.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 
 <script>
 const canEdit   = <?= json_encode($canEdit) ?>;
@@ -656,6 +737,7 @@ $(document).ready(function () {
 
     /* Members per household (household_id → count), counted from the full list */
     let memberCounts = {};
+    let memberRows   = new Map();   // household_id → its members
 
     function membersOf(p) {
         const n = parseInt(memberCounts[p.household_id], 10);
@@ -664,8 +746,13 @@ $(document).ready(function () {
 
     function countMembers(rows) {
         memberCounts = {};
+        memberRows   = new Map();
         rows.forEach(function (p) {
-            if (p.household_id) memberCounts[p.household_id] = (memberCounts[p.household_id] || 0) + 1;
+            if (!p.household_id) return;
+            const k = String(p.household_id);
+            memberCounts[k] = (memberCounts[k] || 0) + 1;
+            if (!memberRows.has(k)) memberRows.set(k, []);
+            memberRows.get(k).push(p);
         });
     }
 
@@ -698,6 +785,179 @@ $(document).ready(function () {
         $('#statOther').text(fmt(o));
     }
 
+    /* ── Graphs ──
+       Age, Voting, Assistance : members of the selected household (change when another row is clicked)
+       Occupation              : the listed household heads (follows the search and filters) */
+    let graphHeads  = [];        // heads now in the list
+    let graphNow    = 'age';     // graph on screen
+    let graphChart  = null;
+    let assisted    = null;      // ids of people with received assistance (null = not loaded yet)
+    let assistState = '';        // '' | 'loading' | 'failed'
+
+    const num       = v => v.toLocaleString('en-US');
+    const pct       = (v, t) => (t ? Math.round(v / t * 100) : 0) + '%';
+    const titleCase = t => String(t).toLowerCase().replace(/(^|[\s\-(\/.])\S/g, c => c.toUpperCase());
+
+    // [['FARMER', 20], ...] most first
+    function countBy(list, keyOf) {
+        const m = new Map();
+        list.forEach(function (p) { const k = keyOf(p); if (k) m.set(k, (m.get(k) || 0) + 1); });
+        return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    }
+    const upper = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+
+    const OWN = ['age', 'voting', 'assistance'];      // graphs of the selected household
+
+    // Members of the selected household: head first, then oldest to youngest
+    function ownMembers() {
+        const p = findById(selectedId);
+        if (!p) return [];
+        const age = m => parseInt(ageOf(m), 10) || 0;
+        return ((p.household_id && memberRows.get(String(p.household_id))) || [p]).slice()
+            .sort((a, b) => (isHeadOf(b) - isHeadOf(a)) || (age(b) - age(a)));
+    }
+
+    /* Each one returns { title, type, labels, sets:[{label,data,color}], note, legend }, flat bars
+       { title, rows:[{label, sub, value, text, color, tip}] } or { title, message } */
+    const GRAPHS = {
+        age: function () {
+            const list = ownMembers(), M = '#0284c7', F = '#db2777', X = '#6c757d';
+            const sexOf = p => upper(p.sex), colorOf = p => sexOf(p) === 'MALE' ? M : sexOf(p) === 'FEMALE' ? F : X;
+            const legend = [['Male', M, 'MALE'], ['Female', F, 'FEMALE']].filter(x => list.some(p => sexOf(p) === x[2]));
+            if (list.some(p => !['MALE', 'FEMALE'].includes(sexOf(p)))) legend.push(['No gender', X]);
+            return { title: 'Total Members: ' + num(list.length), people: true, key: legend,
+                rows: list.map(function (p) {
+                    const a = parseInt(calculateAge(String(p.birthday || '')) ?? p.age, 10), known = a > 0 || (a === 0 && !!p.birthday);
+                    const rel = isHeadOf(p) ? 'Head' : titleCase(p.relationship || '');
+                    return { label: buildName(p), sub: rel, value: known ? a : 0, text: known ? String(a) : '—', color: colorOf(p),
+                             tip: buildName(p) + (rel ? ' (' + rel + ')' : '') + (known ? ', ' + a + ' years old' : ', no age') };
+                }) };
+        },
+        voting: function () {
+            const n = { Y: 0, N: 0, U: 0, O: 0 }, list = ownMembers();
+            list.forEach(p => { n[['Y', 'N', 'U'].includes(p.voter_status) ? p.voter_status : 'O']++; });
+            return { title: 'Voting Status in This Household', rows: [['SPG', n.Y, '#15803d'], ['MFA', n.N, '#b91c1c'], ['Undecided', n.U, '#ffc107'], ['Other', n.O, '#6c757d']]
+                .map(x => ({ label: x[0], value: x[1], text: num(x[1]), color: x[2], tip: x[0] + ': ' + num(x[1]) + ' (' + pct(x[1], list.length) + ')' })) };
+        },
+        occupation: function (heads) {
+            const blank = ['N/A', 'NA', 'NONE', 'NO', '-', '--', 'NIL'];
+            const all   = countBy(heads, p => { const o = upper(p.occupation); return blank.includes(o) ? '' : o; });
+            const none  = heads.length - all.reduce((t, a) => t + a[1], 0);
+            if (!all.length) return { title: 'Top Occupations of Heads', message: 'No occupation is recorded for these household heads.' };
+            const top = all.slice(0, 8);
+            return { title: 'Top Occupations of Heads', type: 'hbar', labels: top.map(a => titleCase(a[0])),
+                sets: [{ label: 'Household heads', data: top.map(a => a[1]), color: '#12b886' }],
+                note: [all.length > 8 ? 'Top 8 of ' + num(all.length) + ' occupations' : '', none ? num(none) + ' without an occupation' : ''].filter(Boolean).join(', ') };
+        },
+        assistance: function () {
+            const title = 'Members With and Without Assistance', list = ownMembers();
+            if (assisted === null) {
+                if (assistState === 'failed') return { title, message: 'Could not load the assistance records. Click the tab to try again.' };
+                loadAssisted();
+                return { title, message: 'Loading…' };
+            }
+            const yes = list.filter(p => assisted.has(String(p.id))).length;
+            return { title, type: 'doughnut', labels: ['With assistance', 'None yet'], legend: 'count',
+                sets: [{ data: [yes, list.length - yes], color: ['#198754', '#adb5bd'] }] };
+        }
+    };
+
+    function loadAssisted() {
+        if (assistState === 'loading') return;
+        assistState = 'loading';
+        $.ajax({ url: window.location.pathname + '?assisted=1', dataType: 'json', cache: false })
+            .done(function (ids) { assisted = new Set((ids || []).map(String)); assistState = ''; })
+            .fail(function () { assistState = 'failed'; })
+            .always(function () { if (graphNow === 'assistance') drawGraph(); });
+    }
+
+    function drawGraph() {
+        if (typeof Chart === 'undefined') { $('.side-graph').hide(); return; }
+        if (graphChart) { graphChart.destroy(); graphChart = null; }
+
+        const none = OWN.includes(graphNow) ? !findById(selectedId) : !graphHeads.length;
+        const g = none ? { title: $('#graphTabs .active').text(), message: 'No household heads in the list.' } : GRAPHS[graphNow](graphHeads);
+        $('#graphTitle').text(g.title);
+        $('#graphNote').text(g.message || g.note || '');
+        $('#graphLegend').empty();
+        const flatRows = !g.message && !!g.rows;      // flat bars with the number at the right (no axes)
+        $('.graph-box').toggle(!g.message && !flatRows);
+        $('#graphRows').prop('hidden', !flatRows).toggleClass('people', !!g.people).empty().scrollTop(0);
+        if (g.message) return;
+        if (flatRows) {
+            const max = Math.max(...g.rows.map(x => x.value), 1);
+            $('#graphLegend').html((g.key || []).map(k => `<span><i class="dot" style="background:${k[1]}"></i>${esc(k[0])}</span>`).join(''));
+            $('#graphRows').html(g.rows.map(x =>
+                `<div class="graph-row" title="${esc(x.tip)}"><span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>` +
+                `<div><div class="bar" style="width:${x.value / max * 100}%;min-width:${x.value ? 2 : 0}px;background:${x.color}"></div></div><b>${esc(x.text)}</b></div>`).join(''));
+            return;
+        }
+
+        const round = g.type === 'doughnut', flat = g.type === 'hbar';
+        const total = g.legend === 'count' ? g.sets[0].data.reduce((a, b) => a + b, 0) : 0;
+        if (g.legend === 'line') $('#graphLegend').html(g.sets.map(d => `<span><i style="background:${d.color}"></i>${esc(d.label)}</span>`).join(''));
+        if (g.legend === 'count') $('#graphLegend').html(g.labels.map((l, i) =>
+            `<span><i class="dot" style="background:${g.sets[0].color[i]}"></i>${esc(l)} <b>${num(g.sets[0].data[i])}</b> (${pct(g.sets[0].data[i], total)})</span>`).join(''));
+
+        const text = { font: { size: 10 }, color: '#6b6a66' };
+        const countAxis = { beginAtZero: true, grid: { color: 'rgba(0,0,0,.06)' }, ticks: Object.assign({ precision: 0, maxTicksLimit: 5 }, text) };
+        const nameAxis  = { grid: { display: false }, ticks: Object.assign({ autoSkip: false, maxRotation: 0 }, text,
+            flat ? { callback: function (v) { const l = this.getLabelForValue(v); return l.length > 22 ? l.slice(0, 21) + '…' : l; } } : {}) };
+        const canvas = document.getElementById('headGraph');
+        canvas.setAttribute('aria-label', g.title + ': ' + g.sets.map(d => (d.label ? d.label + ' ' : '') + g.labels.map((l, i) => l + ' ' + d.data[i]).join(', ')).join('; '));
+
+        graphChart = new Chart(canvas, {
+            type: flat ? 'bar' : g.type,
+            data: { labels: g.labels, datasets: g.sets.map(d => Object.assign({ label: d.label, data: d.data, backgroundColor: d.color },
+                round ? { borderColor: '#fff', borderWidth: 2 }
+                : g.type === 'line' ? { borderColor: d.color, borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, cubicInterpolationMode: 'monotone' }
+                : { borderRadius: 2, maxBarThickness: flat ? 16 : 44 })) },
+            options: Object.assign({
+                responsive: true, maintainAspectRatio: false, animation: { duration: 300 }, indexAxis: flat ? 'y' : 'x',
+                plugins: { legend: { display: false }, tooltip: { callbacks: g.legend === 'count'
+                    ? { label: c => c.label + ': ' + num(c.raw) + ' (' + pct(c.raw, total) + ')' }
+                    : { title: t => (g.tip || '') + t[0].label } } }
+            }, round ? { cutout: '62%' } : {
+                interaction: { mode: 'index', intersect: false, axis: flat ? 'y' : 'x' },
+                scales: flat ? { x: countAxis, y: nameAxis } : { x: nameAxis, y: countAxis }
+            })
+        });
+    }
+
+    function showGraph(name) {
+        if (!GRAPHS[name] || !$('#graphTabs [data-graph="' + name + '"]').length) name = 'age';
+        graphNow = name;
+        if (name === 'assistance' && assistState === 'failed') assistState = '';   // try again
+        $('#graphTabs .graph-tab').each(function () {
+            const on = this.dataset.graph === name;
+            $(this).toggleClass('active', on).attr('aria-pressed', on ? 'true' : 'false');
+        });
+        drawGraph();
+    }
+
+    function updateHeadGraph(heads) { graphHeads = heads || []; drawGraph(); }
+
+    $('#graphTabs').on('click', '.graph-tab', function () {
+        showGraph(this.dataset.graph);
+        try { localStorage.setItem('hhGraph', graphNow); } catch (e) {}   // open the same graph next time
+    });
+    (function () {
+        let saved = null;
+        try { saved = localStorage.getItem('hhGraph'); } catch (e) {}
+        if (saved) showGraph(saved);
+    })();
+
+    /* Keep the whole side block reachable while the list scrolls, also on short screens */
+    (function () {
+        const stack = document.querySelector('.side-stack');
+        const area  = stack.closest('.main-content');
+        const fit = () => stack.style.setProperty('--stick',
+            Math.min(16, (area ? area.clientHeight : window.innerHeight) - stack.offsetHeight - 16) + 'px');
+        if (window.ResizeObserver) new ResizeObserver(fit).observe(stack);
+        window.addEventListener('resize', fit);
+        fit();
+    })();
+
     let renderedRef = undefined;   // the row object the panel currently shows
 
     function renderInfo(p, force) {
@@ -722,6 +982,8 @@ $(document).ready(function () {
             $('#actRow .deleteHouseholdBtn').hide();
             return;
         }
+        // Another resident is shown now (e.g. after a delete): close the menu, so it can't act on the wrong person
+        if (String($('#actDots').data('id') ?? '') !== String(p.id)) toggleActions(false);
         $acts.prop('disabled', false).data('id', p.id).attr('data-id', p.id);
 
         const isHead = isHeadOf(p);
@@ -750,6 +1012,7 @@ $(document).ready(function () {
         selectedId = id;
         highlightSelected();
         renderInfo(findById(id));
+        if (OWN.includes(graphNow)) drawGraph();   // these graphs show the selected household
         if (fromUser && window.matchMedia('(max-width: 767px)').matches) {
             document.getElementById('infoBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
@@ -900,6 +1163,7 @@ $(document).ready(function () {
         }
 
         updateOverview(allMatches);
+        updateHeadGraph(data);
         renderInfo(findById(selectedId), true);
     }
 
@@ -1019,14 +1283,53 @@ $(document).ready(function () {
     function toggleActions(open) {
         $('#actList').prop('hidden', !open);
         $('#actDots').attr('aria-expanded', open ? 'true' : 'false');
+        if (open) placeActions();
+        else $('#actList .act-item').removeClass('active');
+    }
+    // Mark the picked action
+    $('#actList').on('click', '.act-item', function () {
+        $('#actList .act-item').removeClass('active');
+        $(this).addClass('active');
+    });
+    // Put the menu beside the dots: right side first, left side when it would not fit
+    function placeActions() {
+        const list = document.getElementById('actList');
+        const dots = document.getElementById('actDots').getBoundingClientRect();
+        const gap = 10, edge = 8, w = list.offsetWidth, h = list.offsetHeight;
+        const onLeft = dots.right + gap + w + edge > window.innerWidth;
+        const left = onLeft ? dots.left - gap - w : dots.right + gap;
+        const top  = Math.max(edge, Math.min(dots.top, window.innerHeight - h - edge));
+        list.classList.toggle('on-left', onLeft);
+        list.style.left = Math.max(edge, left) + 'px';
+        list.style.top  = top + 'px';
+        list.style.setProperty('--arrow-y', (dots.top + dots.height / 2 - top) + 'px');
+    }
+    // Page scrolled or resized: the menu follows the dots, and closes once they are out of view
+    function followActions() {
+        if ($('#actList').prop('hidden')) return;
+        const btn  = document.getElementById('actDots');
+        const dots = btn.getBoundingClientRect();
+        const area = btn.closest('.main-content');
+        const topEdge = area ? area.getBoundingClientRect().top : 0;
+        if (dots.top < topEdge || dots.bottom > window.innerHeight) toggleActions(false);
+        else placeActions();
+    }
+    window.addEventListener('scroll', followActions, true);
+    window.addEventListener('resize', followActions);
+
+    // True for anything done inside a window or alert that was opened from the menu
+    function inPopup(target) {
+        return !document.contains(target) || !!$(target).closest('.modal, .swal2-container').length
+            || $('body').is('.modal-open, .swal2-shown');
     }
     $('#actDots').on('click', function () { toggleActions($('#actList').prop('hidden')); });
-    // Close after picking an action, clicking elsewhere, or pressing Esc
+    // Stays open after picking an action and while its window is open.
+    // Closes when clicking elsewhere on the page, the dots again, or pressing Esc.
     $(document).on('click', function (e) {
-        if (!$(e.target).closest('#actDots').length) toggleActions(false);
+        if (!$(e.target).closest('#actRow').length && !inPopup(e.target)) toggleActions(false);
     });
     $(document).on('keydown', function (e) {
-        if (e.key === 'Escape' && !$('#actList').prop('hidden')) { toggleActions(false); $('#actDots').trigger('focus'); }
+        if (e.key === 'Escape' && !$('#actList').prop('hidden') && !inPopup(e.target)) { toggleActions(false); $('#actDots').trigger('focus'); }
     });
 
     /* ── Button handlers (panel buttons act on the selected resident) ── */

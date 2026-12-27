@@ -287,6 +287,54 @@ input, select, textarea { font:16px var(--font); color:var(--ink); }   /* 16px: 
 .pick-l .ph { width:52px; height:52px; }
 .ph img[src*="/assets/icon/"] { object-fit:contain; padding:4px; background:#fff; }
 
+/* Scan ID (Add resident) */
+.idbox small { display:block; margin-top:7px; font-size:.72rem; color:var(--muted); line-height:1.45; }
+.idok { display:flex; gap:9px; margin-top:12px; padding:11px 12px; border:1px solid #badbcc; background:#eaf6ef; color:#0f5132; font-size:.8rem; line-height:1.5; }
+.iddup { margin-top:8px; padding:11px 12px; border:1px solid #ffe08a; background:#fff8e1; color:#664d03; font-size:.8rem; }
+.iddup button { width:100%; margin-top:8px; padding:9px 10px; display:flex; align-items:center; gap:6px; text-align:left; border:1px solid var(--line); background:#fff; color:var(--blue); font:600 .78rem var(--font); cursor:pointer; }
+.iddup button span { flex:1; min-width:0; color:var(--ink); }
+.iddup button small { display:block; font-weight:400; color:var(--muted); }
+.fg .got { border-color:var(--blue) !important; background-color:#f3f5ff; }
+.fg .got.chk { border-color:#e0a800 !important; background-color:#fff8e1; }
+.ids #idVid { width:100%; height:100%; object-fit:cover; }
+.ids .scn-row .btn { flex:1; }
+.ids .hint { line-height:1.55; }
+.ids .scn-busy { color:#fff; text-align:center; font-size:.88rem; }
+.id-frame { position:absolute; left:50%; top:50%; width:min(90vw, 520px); aspect-ratio:1.586; transform:translate(-50%,-50%); border:3px solid #fff; border-radius:12px; box-shadow:0 0 0 2000px rgba(0,0,0,.45); pointer-events:none; }
+
+/* Add menu: camera or manual */
+.addm { display:flex; flex-direction:column; gap:10px; }
+.addm button { display:flex; align-items:center; gap:14px; width:100%; padding:14px; border:1px solid var(--line); background:#fff; color:var(--ink); font-family:var(--font); text-align:left; cursor:pointer; }
+.addm button:hover, .addm button:active { border-color:var(--blue); background:#f6f7ff; }
+.addm button > i:first-child { font-size:1.5rem; color:var(--blue); }
+.addm button > i:last-child { color:var(--muted); }
+.addm span { flex:1; }
+.addm b { display:block; font-size:.92rem; }
+.addm small { font-size:.76rem; color:var(--muted); }
+/* Front / back of the ID */
+.id-sides { display:flex; gap:8px; margin-bottom:10px; }
+.id-sides button { flex:1; min-width:0; height:54px; display:flex; align-items:center; gap:9px; padding:5px 9px; border:1px solid var(--line); background:#fff; color:var(--ink); font:600 .82rem var(--font); text-align:left; cursor:pointer; }
+.id-sides button.on { border-color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue); }
+.id-sides button > i { width:56px; text-align:center; font-size:1.4rem; color:var(--muted); }
+.id-sides img { width:56px; height:42px; object-fit:cover; }
+.id-sides small { display:block; font-weight:400; font-size:.7rem; color:var(--muted); }
+.id-sides .ok small { color:var(--green); }
+.ids #idGo { margin-top:8px; }
+.ids #idGo[hidden] { display:none; }
+
+/* Residents found by the name on an ID */
+.id-sides[hidden] { display:none; }
+.mt-id { margin-bottom:12px; padding:10px 12px; border:1px solid var(--line); background:var(--panel); }
+.mt-id small { display:block; font-size:.72rem; color:var(--muted); }
+.mt-id b { font-size:.92rem; }
+#mtRes .list { border:1px solid var(--line); border-bottom:0; }
+#mtRes .li .n, #mtRes .li .d { white-space:normal; }
+
+.ids .scn-row[hidden], .ids #idShot[hidden] { display:none; }
+.id-frame { transition:border-color .2s; }
+.id-frame.ok { border-color:#22c55e; }
+.id-st { display:inline-block; margin-bottom:2px; font-size:.95rem; color:var(--ink); }
+
 /* QR scanner (full screen) */
 .scn { position:fixed; inset:0; z-index:50; background:#000; display:flex; flex-direction:column; }
 .scn-h { flex:none; height:calc(56px + var(--safe-top)); padding:var(--safe-top) 6px 0 14px; display:flex; align-items:center; gap:8px; background:var(--red); color:#fff; }
@@ -384,6 +432,41 @@ input, select, textarea { font:16px var(--font); color:var(--ink); }   /* 16px: 
 .fc-msg .spin { border-color:rgba(255,255,255,.3); border-top-color:#fff; }
 
 
+/* ── House location ── */
+.loc-go { display:flex; align-items:center; gap:12px; margin:10px 14px 0; padding:12px 14px; background:#fff; border:1px solid var(--line); color:inherit; text-decoration:none; }
+.loc-go:active { background:#f6f7ff; }
+.loc-go > i:first-child { font-size:1.4rem; color:var(--blue); }
+.loc-go span { flex:1; min-width:0; }
+.loc-go b { display:block; font-size:.88rem; }
+.loc-go small { display:block; font-size:.74rem; color:var(--muted); }
+.loc-go > i:last-child { color:#b8b8bc; }
+.loc-seg { display:grid; grid-template-columns:1fr 1fr; background:#fff; border-bottom:1px solid var(--line); }
+.loc-seg button { height:46px; border:0; border-bottom:3px solid transparent; background:none; font-size:.82rem; font-weight:600; color:var(--muted); cursor:pointer; }
+.loc-seg button.on { color:var(--blue); border-bottom-color:var(--blue); }
+.loc-ph { display:flex; align-items:center; justify-content:center; font-size:1.3rem; color:var(--muted); }
+.loc-who { padding:12px 14px; background:#fff; border-bottom:1px solid var(--line); }
+.loc-who b { display:block; font-size:.95rem; text-transform:uppercase; overflow-wrap:anywhere; }
+.loc-who span { display:block; margin-top:2px; font-size:.76rem; color:var(--muted); }
+.loc-map { position:relative; isolation:isolate; height:44vh; min-height:260px; background:#e8eaee; border-bottom:1px solid var(--line); overflow:hidden; }
+#locMap { position:absolute; inset:0; font-family:var(--font); }
+#locMap .leaflet-control-zoom a { width:38px; height:38px; line-height:38px; }
+.loc-lay { position:absolute; right:10px; top:10px; z-index:1001; height:38px; padding:0 12px; display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:2px; background:#fff; font-size:.78rem; font-weight:600; cursor:pointer; }
+.loc-pin { display:flex; align-items:center; justify-content:center; width:38px; height:38px; border:3px solid #fff; border-radius:50% 50% 50% 0; background:var(--red); color:#fff; font-size:1rem; transform:rotate(-45deg); box-shadow:0 2px 8px rgba(0,0,0,.4); }
+.loc-pin i { transform:rotate(45deg); line-height:1; }
+.loc-p { padding:12px 14px; background:#fff; border-bottom:1px solid var(--line); }
+.loc-p .btn { height:48px; justify-content:center; }
+.loc-st { margin-top:8px; font-size:.78rem; line-height:1.45; color:var(--muted); }
+.loc-p .fwarn { margin:10px 0 0; }
+.loc-pic { display:flex; align-items:center; justify-content:center; height:200px; border:1px solid var(--line); background:var(--panel); color:var(--muted); font-size:.82rem; overflow:hidden; }
+.loc-pic img { width:100%; height:100%; object-fit:cover; display:block; }
+.loc-pic span i { display:block; font-size:1.8rem; text-align:center; }
+.loc-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+.loc-p .ph-undo { margin-top:12px; }
+.loc-end { display:flex; gap:8px; padding:14px 14px 22px; }
+.loc-end .btn { height:50px; justify-content:center; }
+.loc-end #locSave { flex:1; }
+.loc-end #locDel { width:54px; padding:0; color:var(--red); font-size:1.05rem; }
+
 /* ── Tablet (and laptop): side rail, wider lists, two columns on profiles ── */
 @media (min-width:768px) {
     :root { --nav-h:0px; }
@@ -422,5 +505,12 @@ input, select, textarea { font:16px var(--font); color:var(--ink); }   /* 16px: 
     .sheet.full .sh-h { --sh-top:0px; }
     .sh-f { padding-bottom:12px; }
     .row { grid-template-columns:150px 1fr; }
+    .loc-go { margin:10px 0 0; }
+    .loc-seg { border:1px solid var(--line); border-top:0; margin-bottom:12px; }
+    .loc { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:0 16px; padding-top:14px; align-items:start; }
+    .loc-who { grid-column:1 / -1; border:1px solid var(--line); margin-bottom:14px; }
+    .loc-map { height:calc(100vh - var(--top-h) - 130px); border:1px solid var(--line); }
+    .loc-p { border:1px solid var(--line); }
+    .loc-end { padding:14px 0; }
 }
 @media (min-width:1100px) { .list.grid { grid-template-columns:repeat(3, minmax(0,1fr)); } .list.grid .li:nth-child(2n) { border-right:1px solid var(--line); } .list.grid .li:nth-child(3n) { border-right:0; } }
