@@ -1324,22 +1324,21 @@
                   return (
                     '<a class="li' +
                     (m.head ? " head" : "") +
+                    (me ? " me" : "") +
                     '" href="#person/' +
                     m.id +
                     '"' +
-                    (me ? ' style="background:#eef0ff;"' : "") +
+                    (me ? ' aria-current="true"' : "") +
                     '><span class="ph">' +
                     photo(m.photos, m.alt) +
                     "</span>" +
                     '<span class="tx"><div class="n">' +
                     esc(m.name) +
                     vIcon(m.vote) +
-                    (me ? ' <span class="tag blue">Viewing</span>' : "") +
                     '</div><div class="d">' +
                     esc(m.rel || "") +
                     (m.age ? " · " + esc(m.age) + " yrs" : "") +
-                    "</div></span>" +
-                    '<i class="bi bi-chevron-right go"></i></a>'
+                    "</div></span></a>"
                   );
                 })
                 .join("") +
@@ -1556,7 +1555,7 @@
                         m.aid +
                         "</span>"
                       : "") +
-                    '</span><i class="bi bi-chevron-right go"></i></a>'
+                    "</span></a>"
                   );
                 })
                 .join("") +

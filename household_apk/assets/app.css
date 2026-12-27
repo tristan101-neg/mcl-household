@@ -842,6 +842,11 @@ textarea {
 .li.head {
   background: #fffbea;
 }
+.li.me {
+  background: #e7f1ff;
+  box-shadow: inset 0 0 0 1px #86b7fe;
+  border-bottom-color: transparent;
+} /* household member now open */
 .ph {
   width: 46px;
   height: 46px;
