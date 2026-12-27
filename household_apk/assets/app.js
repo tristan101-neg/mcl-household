@@ -1228,10 +1228,35 @@
             '<span class="tag green"><i class="bi bi-gift-fill"></i>' +
             d.assistance.length +
             " assistance</span>";
-        var row = function (k, v) {
-          return v
-            ? '<div class="row"><dt>' + k + "</dt><dd>" + esc(v) + "</dd></div>"
-            : "";
+        var raw = p.raw || {};
+        var headM = d.members.filter(function (m) {
+          return m.head;
+        })[0];
+        // one box: label on top, value below (w = width out of 6)
+        var cell = function (w, k, v) {
+          v = String(v == null ? "" : v).trim();
+          return (
+            '<div class="dv-f w' +
+            w +
+            '"><dt>' +
+            k +
+            "</dt><dd" +
+            (v ? "" : ' class="none"') +
+            ">" +
+            esc(v || "—") +
+            "</dd></div>"
+          );
+        };
+        var pane = function (id, on, cells) {
+          return (
+            '<dl class="dv-p' +
+            (on ? " on" : "") +
+            '" id="' +
+            id +
+            '">' +
+            cells.join("") +
+            "</dl>"
+          );
         };
         var total = d.assistance.reduce(function (a, b) {
           return a + (b.amount || 0);
@@ -1243,11 +1268,14 @@
           esc(p.name) +
           "</h2>" +
           vLabel(p.vote) +
-          '<div class="sub">' +
           (p.res
-            ? esc(p.idType || "ID") + ": " + esc(p.res)
-            : "Resident no. " + p.id) +
-          '</div><div class="tags">' +
+            ? '<div class="sub">' +
+              esc(p.idType || "ID") +
+              ": " +
+              esc(p.res) +
+              "</div>"
+            : "") +
+          '<div class="tags">' +
           tags +
           "</div></div></div>" +
           '<div class="btns">' +
@@ -1265,19 +1293,40 @@
             : "") +
           "</div>" +
           '<div class="cols"><div>' +
-          '<div class="sec">Details</div><dl class="rows">' +
-          row("Sex", p.sex) +
-          row("Age", p.age ? p.age + " years old" : "") +
-          row("Birthday", p.birthday) +
-          row("Civil status", p.civil) +
-          row("Cellphone", p.phone) +
-          row("Education", p.educ) +
-          row("Occupation", p.occupation) +
-          row("Course", p.course) +
-          row("Religion", p.religion) +
-          row("Address", p.address) +
-          row("Remarks", p.remarks) +
-          "</dl></div><div>" +
+          '<div class="sec">Details</div><div class="dv">' +
+          '<div class="dv-t" id="dvTabs">' +
+          '<button type="button" class="on" aria-pressed="true" data-p="dvInfo">Personal info</button>' +
+          '<button type="button" aria-pressed="false" data-p="dvHome">Household and address</button>' +
+          '<button type="button" aria-pressed="false" data-p="dvMore">Additional info</button>' +
+          '</div><div class="dv-b">' +
+          pane("dvInfo", true, [
+            cell(6, "Last name", raw.last_name),
+            cell(6, "First name", raw.first_name),
+            cell(4, "Middle name", raw.middle_name),
+            cell(2, "Ext.", raw.name_ext),
+            cell(3, "Gender", p.sex),
+            cell(3, "Marital status", p.civil),
+            cell(4, "Birthday", p.birthday),
+            cell(2, "Age", p.age),
+            cell(3, "Living status", p.status),
+            cell(3, "Religion", p.religion),
+          ]) +
+          pane("dvHome", false, [
+            cell(6, "Relationship", p.rel),
+            cell(6, "Household head", headM ? headM.name : ""),
+            cell(6, "City / Municipality", raw.city_municipality),
+            cell(6, "Barangay", raw.barangay),
+            cell(6, "Street", raw.purok),
+            cell(6, "Province", raw.province),
+          ]) +
+          pane("dvMore", false, [
+            cell(6, "Educational attainment", p.educ),
+            cell(6, "Course / Strand", p.course),
+            cell(6, "Occupation", p.occupation),
+            cell(6, "Cellphone no.", p.phone),
+            cell(6, "Remarks", p.remarks),
+          ]) +
+          "</div></div></div><div>" +
           '<div class="sec">Assistance received' +
           (d.assistance.length
             ? '<span class="r peso">' + peso(total) + "</span>"
@@ -1324,6 +1373,16 @@
               "</div>"
             : "") +
           "</div></div>";
+        // Details: one section at a time
+        $("dvTabs").onclick = function (e) {
+          var b = e.target.closest("button");
+          if (!b) return;
+          this.querySelectorAll("button").forEach(function (x) {
+            x.classList.toggle("on", x === b);
+            x.setAttribute("aria-pressed", x === b ? "true" : "false");
+            $(x.getAttribute("data-p")).classList.toggle("on", x === b);
+          });
+        };
         if ($("bAid"))
           $("bAid").onclick = function () {
             aidForm(p);
