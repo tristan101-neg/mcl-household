@@ -1219,6 +1219,17 @@ textarea {
   padding: 10px 14px;
   word-break: break-word;
 }
+/* Resident details: no grey, blue borders only */
+dl.rows {
+  border: 1px solid var(--blue);
+}
+dl.rows .row,
+dl.rows .row dt {
+  border-color: var(--blue);
+}
+dl.rows .row dt {
+  background: #fff;
+}
 .aid {
   padding: 11px 14px;
   border-bottom: 1px solid var(--line);
@@ -2714,7 +2725,7 @@ textarea {
   }
   .who,
   .btns,
-  .rows,
+  div.rows,
   .sum {
     border: 1px solid var(--line);
   }
