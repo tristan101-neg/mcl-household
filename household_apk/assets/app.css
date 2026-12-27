@@ -1219,7 +1219,7 @@ textarea {
   padding: 10px 14px;
   word-break: break-word;
 }
-/* Resident details: no grey, blue borders only */
+/* Resident details: blue labels with white text, blue borders */
 dl.rows {
   border: 1px solid var(--blue);
 }
@@ -1228,8 +1228,12 @@ dl.rows .row dt {
   border-color: var(--blue);
 }
 dl.rows .row dt {
-  background: #fff;
+  background: var(--blue);
+  color: #fff;
 }
+dl.rows .row:not(:last-child) dt {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+} /* thin line between the labels */
 .aid {
   padding: 11px 14px;
   border-bottom: 1px solid var(--line);
